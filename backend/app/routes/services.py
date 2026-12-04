@@ -19,7 +19,7 @@ def list_services():
 
 
 @services_bp.post("/probe")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def probe_services_now():
     """Actively probe all 7 registered services right now and return live states."""
     probed = probe_all_services(force=True, auto_alert=True)

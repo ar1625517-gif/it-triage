@@ -9,28 +9,34 @@ from flask import current_app
 from .extensions import db
 from .models import (
     Alert,
+    AppUser,
     AuditEvent,
     DeploymentEvent,
+    DeveloperAssignment,
     Incident,
     IncidentMemory,
+    IncidentUserAssociation,
     LogEntry,
     MetricSample,
+    NotificationPreference,
     RemediationContract,
     Runbook,
     Service,
     ServiceDependency,
     utcnow,
 )
+from .services.notification_service import associate_user_with_incident, notify_alert_event
 from .services.rag_memory import compute_text_embedding
 from .services.runbook_engine import seed_runbooks
 from .services.telemetry import probe_all_services
 
 
 def seed_initial_data() -> None:
-    """Populate the 7-service registry, topology, runbooks, and historical memory."""
+    """Populate the 7-service registry, topology, runbooks, users, and historical memory."""
     seed_runbooks()
 
     if Service.query.count() > 0:
+        _seed_users_and_assignments()
         return
 
     now = utcnow()
@@ -525,6 +531,120 @@ def seed_initial_data() -> None:
         )
 
     db.session.commit()
+    _seed_users_and_assignments()
 
     if current_app.config.get("ENABLE_LIVE_PROBES", True):
         probe_all_services(force=True, auto_alert=False)
+
+
+def _seed_users_and_assignments() -> None:
+    """Seed real role-based users, developer service ownership, and notification preferences."""
+    users_spec = [
+        {
+            "username": "alice-customer",
+            "display_name": "Alice Johnson",
+            "email": "alice@customer.example",
+            "role": "user",
+            "team": "Customer",
+        },
+        {
+            "username": "bob-customer",
+            "display_name": "Bob Smith",
+            "email": "bob@customer.example",
+            "role": "user",
+            "team": "Customer",
+        },
+        {
+            "username": "dev-payments",
+            "display_name": "Priya Nair (Payments Dev)",
+            "email": "priya@company.example",
+            "role": "developer",
+            "team": "Payments Engineering",
+        },
+        {
+            "username": "dev-platform",
+            "display_name": "Marcus Chen (Platform Dev)",
+            "email": "marcus@company.example",
+            "role": "developer",
+            "team": "Core Platform Engineering",
+        },
+        {
+            "username": "local-sre",
+            "display_name": "On-Call SRE",
+            "email": "sre-oncall@company.example",
+            "role": "sre",
+            "team": "Site Reliability",
+        },
+        {
+            "username": "admin-lead",
+            "display_name": "Elena Rostova (Platform Admin)",
+            "email": "admin@company.example",
+            "role": "admin",
+            "team": "Infrastructure Command",
+        },
+    ]
+
+    user_map: dict[str, AppUser] = {}
+    for spec in users_spec:
+        existing = AppUser.query.filter_by(username=spec["username"]).first()
+        if not existing:
+            existing = AppUser(**spec)
+            db.session.add(existing)
+            db.session.flush()
+        user_map[spec["username"]] = existing
+
+        if not NotificationPreference.query.filter_by(username=spec["username"]).first():
+            db.session.add(
+                NotificationPreference(
+                    username=spec["username"],
+                    email_address=spec["email"],
+                )
+            )
+
+    assignment_map = {
+        "dev-payments": ["payment-api", "payment-service", "order-service"],
+        "dev-platform": ["api-gateway", "auth-service", "redis-cache", "postgres-primary"],
+        "local-sre": ["postgres-primary", "api-gateway"],
+    }
+    svc_by_slug = {s.slug: s for s in Service.query.all()}
+    for username, slugs in assignment_map.items():
+        user_obj = user_map.get(username)
+        if not user_obj:
+            continue
+        for idx, slug in enumerate(slugs):
+            svc = svc_by_slug.get(slug)
+            if not svc:
+                continue
+            exists = DeveloperAssignment.query.filter_by(
+                username=username, service_id=svc.id
+            ).first()
+            if not exists:
+                db.session.add(
+                    DeveloperAssignment(
+                        user_id=user_obj.id,
+                        username=username,
+                        service_id=svc.id,
+                        is_primary=(idx == 0),
+                        on_call=True,
+                    )
+                )
+    db.session.flush()
+
+    # Associate alice-customer with the active seeded test incident INC-2026-003 (if present)
+    active_seed_inc = Incident.query.filter_by(code="INC-2026-003").first()
+    if active_seed_inc and active_seed_inc.primary_service:
+        associate_user_with_incident(
+            active_seed_inc.id,
+            "alice-customer",
+            relationship_type="reporter",
+            reported_summary="Checkout payments timing out when confirming card order",
+        )
+        notify_alert_event(
+            incident=active_seed_inc,
+            service=active_seed_inc.primary_service,
+            alert_type="database_connection_failure",
+            severity=active_seed_inc.severity,
+            description=active_seed_inc.description or active_seed_inc.title,
+            is_new_incident=True,
+        )
+    db.session.commit()

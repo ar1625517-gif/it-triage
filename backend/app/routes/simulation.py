@@ -50,7 +50,7 @@ def impact_preview():
 
 
 @simulation_bp.post("/custom")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def run_custom_simulation():
     payload = request.get_json(silent=True) or {}
     service_slug = sanitize_text(payload.get("service_slug") or "postgres-primary", 64)
@@ -66,7 +66,7 @@ def run_custom_simulation():
 
 
 @simulation_bp.post("/scenario")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def run_scenario():
     payload = request.get_json(silent=True) or {}
     scenario_key = sanitize_text(payload.get("scenario") or "db_pool_exhaustion", 64)
@@ -81,12 +81,12 @@ def run_scenario():
 
 
 @simulation_bp.post("/reset")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def reset_sim_route():
     return jsonify(reset_simulation())
 
 
 @simulation_bp.post("/recover-all")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def recover_all():
     return jsonify(recover_all_services())

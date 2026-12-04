@@ -709,12 +709,18 @@ def _try_llm_enrichment(
 
 def investigate_incident(incident_id: int) -> dict[str, Any]:
     """Execute the full multi-stage root-cause investigation workflow for an incident."""
+    from .notification_service import (
+        notify_investigation_completed,
+        notify_investigation_started,
+    )
+
     incident = db.session.get(Incident, incident_id)
     if not incident:
         raise ValueError(f"Incident {incident_id} not found.")
 
     incident.status = "investigating"
     db.session.flush()
+    notify_investigation_started(incident)
 
     context = _gather_service_context(incident)
     result = _deterministic_investigate(incident, context)
@@ -767,6 +773,7 @@ def investigate_incident(incident_id: int) -> dict[str, Any]:
             "inconclusive": result.get("inconclusive", False),
         },
     )
+    notify_investigation_completed(incident, result)
     db.session.commit()
     emit_realtime("incident_updated", incident.to_dict(include_details=True))
 

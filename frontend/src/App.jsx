@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  Bell,
   BookOpen,
   Bot,
   BrainCircuit,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import { api, createSocketConnection } from "./api/client";
 import CopilotDrawer from "./components/CopilotDrawer";
+import NotificationBell from "./components/NotificationBell";
 import CommandCenter from "./pages/CommandCenter";
 import IncidentIntelligence from "./pages/IncidentIntelligence";
 import RootCauseExplorer from "./pages/RootCauseExplorer";
@@ -28,6 +30,7 @@ import RunbookCenter from "./pages/RunbookCenter";
 import RemediationApprovals from "./pages/RemediationApprovals";
 import IncidentMemory from "./pages/IncidentMemory";
 import MonitoringIntegrations from "./pages/MonitoringIntegrations";
+import NotificationCenter from "./pages/NotificationCenter";
 
 const NAV_GROUPS = [
   {
@@ -85,6 +88,12 @@ const NAV_GROUPS = [
         icon: Radio,
         subtitle: "Service registry, statistical anomaly detection & Prometheus/Alertmanager",
       },
+      {
+        id: "notifications",
+        label: "Notification Center",
+        icon: Bell,
+        subtitle: "Role-based alerts, customer progress updates, preferences & history",
+      },
     ],
   },
 ];
@@ -106,6 +115,14 @@ export default function App() {
   const [failureModes, setFailureModes] = useState([]);
   const [integrationsData, setIntegrationsData] = useState(null);
   const [anomaliesData, setAnomaliesData] = useState(null);
+  const [notificationsData, setNotificationsData] = useState({
+    unread_count: 0,
+    notifications: [],
+    assigned_services: [],
+  });
+  const [notificationHistory, setNotificationHistory] = useState(null);
+  const [notificationPrefs, setNotificationPrefs] = useState(null);
+  const [accounts, setAccounts] = useState([]);
 
   const [selectedIncidentId, setSelectedIncidentId] = useState(null);
   const [selectedIncidentDetail, setSelectedIncidentDetail] = useState(null);
@@ -148,6 +165,10 @@ export default function App() {
         anomRes,
         anaRes,
         meRes,
+        notifRes,
+        notifHistRes,
+        notifPrefRes,
+        acctRes,
       ] = await Promise.all([
         api.getOverview(),
         api.getIncidents(),
@@ -162,6 +183,10 @@ export default function App() {
         api.getTelemetryAnomalies().catch(() => null),
         api.getMemoryAnalytics().catch(() => null),
         api.getAuthMe ? api.getAuthMe().catch(() => null) : Promise.resolve(null),
+        api.getNotifications ? api.getNotifications().catch(() => null) : Promise.resolve(null),
+        api.getNotificationHistory ? api.getNotificationHistory().catch(() => null) : Promise.resolve(null),
+        api.getNotificationPreferences ? api.getNotificationPreferences().catch(() => null) : Promise.resolve(null),
+        api.getAuthAccounts ? api.getAuthAccounts().catch(() => null) : Promise.resolve(null),
       ]);
       setLoadError(null);
       setOverview(ov);
@@ -178,6 +203,10 @@ export default function App() {
       if (anomRes) setAnomaliesData(anomRes);
       if (anaRes) setAnalyticsData(anaRes);
       if (meRes) setOperatorSession(meRes);
+      if (notifRes) setNotificationsData(notifRes);
+      if (notifHistRes) setNotificationHistory(notifHistRes);
+      if (notifPrefRes) setNotificationPrefs(notifPrefRes);
+      if (acctRes?.accounts) setAccounts(acctRes.accounts);
 
       setSelectedIncidentId((prev) => {
         if (prev) return prev;
@@ -234,6 +263,29 @@ export default function App() {
       socket.on("alert_updated", handleEvent);
       socket.on("incident_updated", handleEvent);
       socket.on("contract_updated", handleEvent);
+      socket.on("notification_updated", () => {
+        api.getNotifications?.().then(setNotificationsData).catch(() => {});
+      });
+      socket.on("notification_created", (payload) => {
+        api.getNotifications?.().then(setNotificationsData).catch(() => {});
+        api.getNotificationHistory?.().then(setNotificationHistory).catch(() => {});
+        if (
+          payload?.recipient_username === operatorSession.username &&
+          notificationPrefs?.preferences?.browser_push_enabled !== false &&
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          window.Notification.permission === "granted"
+        ) {
+          try {
+            new window.Notification(payload.title || "IT Triage Notification", {
+              body: payload.message,
+              tag: payload.dedup_key,
+            });
+          } catch {
+            // Ignore browser push errors in headless environments
+          }
+        }
+      });
     } catch {
       setWsConnected(false);
     }
@@ -326,6 +378,11 @@ export default function App() {
                           {activeIncidentsCount}
                         </span>
                       )}
+                      {item.id === "notifications" && (notificationsData?.unread_count || 0) > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] tabular-nums">
+                          {notificationsData.unread_count}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -401,6 +458,23 @@ export default function App() {
                   {pendingApprovalsCount} Approval Pending
                 </button>
               )}
+
+              <NotificationBell
+                notifications={notificationsData?.notifications || []}
+                unreadCount={notificationsData?.unread_count || 0}
+                role={operatorSession.role}
+                onMarkRead={(id) =>
+                  runAction(() => api.markNotificationRead(id))
+                }
+                onMarkAllRead={() =>
+                  runAction(() => api.markAllNotificationsRead(), "All notifications marked as read")
+                }
+                onNavigateToIncident={(incId) => {
+                  setSelectedIncidentId(incId);
+                  setActivePage("incidents");
+                }}
+                onOpenCenter={() => setActivePage("notifications")}
+              />
 
               <button
                 type="button"
@@ -661,6 +735,38 @@ export default function App() {
               }
             />
           )}
+
+          {activePage === "notifications" && (
+            <NotificationCenter
+              operatorSession={operatorSession}
+              notificationsData={notificationsData}
+              historyData={notificationHistory}
+              preferencesData={notificationPrefs}
+              services={services}
+              busyAction={busyAction}
+              onMarkRead={(id) => runAction(() => api.markNotificationRead(id))}
+              onMarkAllRead={() =>
+                runAction(() => api.markAllNotificationsRead(), "Marked all notifications read")
+              }
+              onSavePreferences={(prefs) =>
+                runAction(
+                  () => api.updateNotificationPreferences(prefs),
+                  "Notification preferences updated"
+                )
+              }
+              onReportIssue={async (payload) => {
+                const res = await runAction(
+                  () => api.reportUserIssue(payload),
+                  "Issue reported — real-time progress notifications active"
+                );
+                if (res?.incident_id) setSelectedIncidentId(res.incident_id);
+              }}
+              onNavigateToIncident={(incId) => {
+                setSelectedIncidentId(incId);
+                setActivePage("incidents");
+              }}
+            />
+          )}
         </main>
       </div>
 
@@ -761,11 +867,35 @@ export default function App() {
                   onChange={(e) => setLoginRole(e.target.value)}
                   className="enterprise-input w-full px-3 py-2 text-xs"
                 >
+                  <option value="user">User / Customer (Reported Issue Updates)</option>
+                  <option value="developer">Developer / IT Engineer (Assigned Technical Alerts)</option>
                   <option value="sre">SRE Operator (Investigate, Execute)</option>
-                  <option value="admin">Admin (Approve High-Risk Contracts)</option>
+                  <option value="admin">Admin (System-Wide Alerts &amp; Approvals)</option>
                   <option value="viewer">Viewer (Read-Only)</option>
                 </select>
               </div>
+              {accounts.length > 0 && (
+                <div>
+                  <div className="text-[11px] font-medium text-[#64748B] mb-1.5">
+                    Quick Switch Seeded Account:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {accounts.map((acc) => (
+                      <button
+                        key={acc.username}
+                        type="button"
+                        onClick={() => {
+                          setLoginUser(acc.username);
+                          setLoginRole(acc.role);
+                        }}
+                        className="px-2 py-1 rounded-md text-[10px] font-mono bg-[#F1F5F9] hover:bg-[#EFF6FF] text-[#142B4A] border border-[#E2E8F0]"
+                      >
+                        {acc.username} ({acc.role})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-[#142B4A] mb-1">
                   Passcode (if configured via OPERATOR_PASSCODE)

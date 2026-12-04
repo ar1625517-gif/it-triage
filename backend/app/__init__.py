@@ -17,6 +17,7 @@ from .routes.dashboard import dashboard_bp
 from .routes.incidents import incidents_bp
 from .routes.integrations import integrations_bp
 from .routes.memory import memory_bp
+from .routes.notifications import notifications_bp
 from .routes.runbooks import runbooks_bp
 from .routes.services import services_bp
 from .routes.simulation import simulation_bp
@@ -75,6 +76,7 @@ def create_app(config_object: type[Config] | None = None, seed: bool = True) -> 
     app.register_blueprint(services_bp)
     app.register_blueprint(runbooks_bp)
     app.register_blueprint(memory_bp)
+    app.register_blueprint(notifications_bp)
     app.register_blueprint(simulation_bp)
 
     @app.get("/api/health")

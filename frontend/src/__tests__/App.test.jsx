@@ -312,4 +312,101 @@ describe("IT Triage Frontend Dashboard", () => {
       expect(window.sessionStorage.getItem("it_triage_token")).toBe("signed-test-token");
     });
   });
+
+  it("renders Notification Bell badge and role-based Notification Center", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url) => {
+        const u = String(url);
+        if (u.includes("/api/auth/me")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                username: "alice-customer",
+                role: "user",
+                authenticated: "true",
+                require_auth: false,
+              }),
+          });
+        }
+        if (u.includes("/api/notifications/preferences")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                smtp_configured: false,
+                preferences: {
+                  in_app_enabled: true,
+                  browser_push_enabled: true,
+                  email_enabled: false,
+                  min_severity: "P4",
+                  notify_on_investigation: true,
+                  notify_on_remediation: true,
+                  notify_on_resolution: true,
+                },
+              }),
+          });
+        }
+        if (u.includes("/api/notifications/history")) {
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ history: [] }),
+          });
+        }
+        if (u.includes("/api/notifications")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                username: "alice-customer",
+                role: "user",
+                unread_count: 1,
+                assigned_services: [],
+                notifications: [
+                  {
+                    id: 10,
+                    recipient_username: "alice-customer",
+                    recipient_role: "user",
+                    incident_id: 3,
+                    incident_code: "INC-2026-003",
+                    incident_status: "investigating",
+                    event_type: "investigation_started",
+                    priority: "critical",
+                    severity: "P1",
+                    title: "Investigation Started (INC-2026-003)",
+                    message: "Our technical team is currently investigating your reported issue. Incident ID: INC-2026-003.",
+                    technical_details: {},
+                    occurrence_count: 1,
+                    is_read: false,
+                    created_at: "2026-12-04T06:00:00Z",
+                    updated_at: "2026-12-04T06:00:00Z",
+                  },
+                ],
+              }),
+          });
+        }
+        if (u.includes("/api/dashboard/overview")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockOverview) });
+        }
+        if (u.includes("/api/services")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ services: mockOverview.services }) });
+        }
+        if (u.includes("/api/incidents")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ incidents: mockOverview.recent_incidents }) });
+        }
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ alerts: [], runbooks: mockRunbooks, contracts: [], memories: [], events: [], scenarios: [], failure_modes: [], accounts: [] }) });
+      })
+    );
+
+    render(<App />);
+    const badge = await screen.findByTestId("unread-notification-badge");
+    expect(badge).toHaveTextContent("1");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Notification Center/i })[0]);
+    await waitFor(() => {
+      expect(screen.getByText(/Customer Issue Updates/i)).toBeInTheDocument();
+      expect(screen.getByText(/Investigation Started \(INC-2026-003\)/i)).toBeInTheDocument();
+    });
+  });
 });

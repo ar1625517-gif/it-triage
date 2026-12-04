@@ -654,3 +654,190 @@ class AuditEvent(db.Model):
             "details": self.details_json or {},
             "timestamp": self.timestamp.isoformat() + "Z",
         }
+
+
+class AppUser(db.Model):
+    __tablename__ = "app_users"
+
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    display_name = db.Column(db.String(120), nullable=False)
+    email = db.Column(db.String(160), nullable=True)
+    role = db.Column(db.String(32), nullable=False, default="user", index=True)
+    team = db.Column(db.String(64), nullable=False, default="General")
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    assignments = db.relationship(
+        "DeveloperAssignment", backref="user", lazy="select", cascade="all, delete-orphan"
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "username": self.username,
+            "display_name": self.display_name,
+            "email": self.email,
+            "role": self.role,
+            "team": self.team,
+            "is_active": self.is_active,
+            "assigned_services": [
+                a.service.slug for a in self.assignments if a.service
+            ],
+            "created_at": self.created_at.isoformat() + "Z",
+        }
+
+
+class DeveloperAssignment(db.Model):
+    __tablename__ = "developer_assignments"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("app_users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    username = db.Column(db.String(64), nullable=False, index=True)
+    service_id = db.Column(
+        db.Integer, db.ForeignKey("services.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    is_primary = db.Column(db.Boolean, nullable=False, default=True)
+    on_call = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    service = db.relationship("Service")
+
+    __table_args__ = (
+        db.UniqueConstraint("username", "service_id", name="uq_dev_assignment_user_service"),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "username": self.username,
+            "service_id": self.service_id,
+            "service_slug": self.service.slug if self.service else None,
+            "service_name": self.service.name if self.service else None,
+            "is_primary": self.is_primary,
+            "on_call": self.on_call,
+        }
+
+
+class IncidentUserAssociation(db.Model):
+    __tablename__ = "incident_user_associations"
+
+    id = db.Column(db.Integer, primary_key=True)
+    incident_id = db.Column(
+        db.Integer, db.ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    username = db.Column(db.String(64), nullable=False, index=True)
+    relationship_type = db.Column(db.String(32), nullable=False, default="reporter")
+    reported_summary = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    incident = db.relationship("Incident")
+
+    __table_args__ = (
+        db.UniqueConstraint("incident_id", "username", name="uq_incident_user_assoc"),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "incident_id": self.incident_id,
+            "incident_code": self.incident.code if self.incident else None,
+            "username": self.username,
+            "relationship_type": self.relationship_type,
+            "reported_summary": self.reported_summary,
+            "created_at": self.created_at.isoformat() + "Z",
+        }
+
+
+class NotificationPreference(db.Model):
+    __tablename__ = "notification_preferences"
+
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    in_app_enabled = db.Column(db.Boolean, nullable=False, default=True)
+    browser_push_enabled = db.Column(db.Boolean, nullable=False, default=True)
+    email_enabled = db.Column(db.Boolean, nullable=False, default=False)
+    email_address = db.Column(db.String(160), nullable=True)
+    min_severity = db.Column(db.String(8), nullable=False, default="P4")
+    notify_on_investigation = db.Column(db.Boolean, nullable=False, default=True)
+    notify_on_remediation = db.Column(db.Boolean, nullable=False, default=True)
+    notify_on_resolution = db.Column(db.Boolean, nullable=False, default=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "username": self.username,
+            "in_app_enabled": self.in_app_enabled,
+            "browser_push_enabled": self.browser_push_enabled,
+            "email_enabled": self.email_enabled,
+            "email_address": self.email_address,
+            "min_severity": self.min_severity,
+            "notify_on_investigation": self.notify_on_investigation,
+            "notify_on_remediation": self.notify_on_remediation,
+            "notify_on_resolution": self.notify_on_resolution,
+            "updated_at": self.updated_at.isoformat() + "Z",
+        }
+
+
+class Notification(db.Model):
+    __tablename__ = "notifications"
+
+    id = db.Column(db.Integer, primary_key=True)
+    recipient_username = db.Column(db.String(64), nullable=False, index=True)
+    recipient_role = db.Column(db.String(32), nullable=False, index=True)
+    incident_id = db.Column(
+        db.Integer, db.ForeignKey("incidents.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    incident_code = db.Column(db.String(32), nullable=True, index=True)
+    incident_status = db.Column(db.String(32), nullable=True)
+    service_slug = db.Column(db.String(64), nullable=True, index=True)
+    event_type = db.Column(db.String(64), nullable=False, index=True)
+    category = db.Column(db.String(64), nullable=False, default="general")
+    priority = db.Column(db.String(16), nullable=False, default="medium")
+    severity = db.Column(db.String(8), nullable=False, default="P3")
+    title = db.Column(db.String(240), nullable=False)
+    message = db.Column(db.Text, nullable=False)
+    technical_details_json = db.Column(db.JSON, nullable=False, default=dict)
+    dedup_key = db.Column(db.String(200), nullable=False, index=True)
+    occurrence_count = db.Column(db.Integer, nullable=False, default=1)
+    is_read = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    read_at = db.Column(db.DateTime, nullable=True)
+    delivery_status = db.Column(db.String(32), nullable=False, default="delivered")
+    delivery_channels_json = db.Column(db.JSON, nullable=False, default=dict)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+    incident = db.relationship("Incident")
+
+    def to_dict(self) -> dict[str, Any]:
+        # Double defense-in-depth: never expose technical details on user-role notifications
+        tech_details = {} if self.recipient_role == "user" else (self.technical_details_json or {})
+        return {
+            "id": self.id,
+            "recipient_username": self.recipient_username,
+            "recipient_role": self.recipient_role,
+            "incident_id": self.incident_id,
+            "incident_code": self.incident_code,
+            "incident_status": self.incident_status,
+            "service_slug": self.service_slug,
+            "event_type": self.event_type,
+            "category": self.category,
+            "priority": self.priority,
+            "severity": self.severity,
+            "title": self.title,
+            "message": self.message,
+            "technical_details": tech_details,
+            "dedup_key": self.dedup_key,
+            "occurrence_count": self.occurrence_count,
+            "is_read": self.is_read,
+            "read_at": (self.read_at.isoformat() + "Z") if self.read_at else None,
+            "delivery_status": self.delivery_status,
+            "delivery_channels": self.delivery_channels_json or {},
+            "link": f"/incidents/{self.incident_id}" if self.incident_id else None,
+            "created_at": self.created_at.isoformat() + "Z",
+            "updated_at": self.updated_at.isoformat() + "Z",
+        }

@@ -21,6 +21,12 @@ from ..models import (
 )
 from .audit import record_audit_event
 from .correlation import get_downstream_service_ids
+from .notification_service import (
+    notify_contract_rejected,
+    notify_remediation_outcome,
+    notify_remediation_proposed,
+    notify_remediation_started,
+)
 from .rag_memory import learn_from_remediation
 
 logger = logging.getLogger("sentinel_x.runbook")
@@ -456,6 +462,12 @@ def create_remediation_contract(
         ),
         details={"risk_score": risk_score, "risk_level": risk_level},
     )
+    notify_remediation_proposed(
+        incident=incident,
+        contract_code=contract.contract_code,
+        risk_level=risk_level,
+        requires_approval=requires_approval,
+    )
     db.session.commit()
     emit_realtime("contract_updated", contract.to_dict())
     emit_realtime("incident_updated", incident.to_dict(include_details=True))
@@ -535,6 +547,8 @@ def reject_contract(
         summary=f"Contract {contract.contract_code} rejected; incident escalated.",
         details={"reason": reason},
     )
+    if incident:
+        notify_contract_rejected(incident, contract.contract_code, actor, reason)
     db.session.commit()
     emit_realtime("contract_updated", contract.to_dict())
     if incident:
@@ -625,6 +639,7 @@ def execute_remediation_contract(
     contract.executed_at = now
     if incident:
         incident.status = "remediating"
+        notify_remediation_started(incident, contract.contract_code, runbook.runbook_id)
 
     logs: list[dict[str, Any]] = []
 
@@ -706,6 +721,15 @@ def execute_remediation_contract(
                 ),
                 remediation_actions=executed_actions or list(runbook.remediation_steps_json or []),
                 approval_details=approval_info,
+            )
+            notify_remediation_outcome(
+                incident=incident,
+                contract_code=contract.contract_code,
+                runbook_id=runbook.runbook_id,
+                succeeded=False,
+                rolled_back=True,
+                timed_out=True,
+                reason=incident.escalation_reason,
             )
         record_audit_event(
             event_type="remediation_timed_out",
@@ -800,6 +824,12 @@ def execute_remediation_contract(
                     "risk_score": contract.risk_score,
                 },
             )
+            notify_remediation_outcome(
+                incident=incident,
+                contract_code=contract.contract_code,
+                runbook_id=runbook.runbook_id,
+                succeeded=True,
+            )
 
         record_audit_event(
             event_type="remediation_succeeded",
@@ -855,6 +885,14 @@ def execute_remediation_contract(
                     "risk_level": contract.risk_level,
                     "risk_score": contract.risk_score,
                 },
+            )
+            notify_remediation_outcome(
+                incident=incident,
+                contract_code=contract.contract_code,
+                runbook_id=runbook.runbook_id,
+                succeeded=False,
+                rolled_back=True,
+                reason=incident.escalation_reason,
             )
 
         record_audit_event(

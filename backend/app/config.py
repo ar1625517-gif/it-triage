@@ -36,6 +36,13 @@ class Config:
     LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     LLM_MODEL: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
 
+    # Optional SMTP provider for notification email channel
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER: str = os.getenv("SMTP_USER", "").strip()
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "").strip()
+    SMTP_FROM: str = os.getenv("SMTP_FROM", "alerts@it-triage.local").strip()
+
     # Autonomous pipeline policy
     AUTO_REMEDIATE_LOW_RISK: bool = (
         os.getenv("AUTO_REMEDIATE_LOW_RISK", "true").lower() == "true"

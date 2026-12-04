@@ -116,11 +116,37 @@ export const api = {
       body: JSON.stringify({ question, incident_id: incidentId }),
     }),
   getAuthMe: () => request("/api/auth/me"),
+  getAuthAccounts: () => request("/api/auth/accounts"),
   loginOperator: (payload) =>
     request("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  reportUserIssue: (payload) =>
+    request("/api/incidents/report", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getNotifications: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/api/notifications${qs ? `?${qs}` : ""}`);
+  },
+  getUnreadNotificationCount: () => request("/api/notifications/unread-count"),
+  getNotificationHistory: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/api/notifications/history${qs ? `?${qs}` : ""}`);
+  },
+  markNotificationRead: (id) =>
+    request(`/api/notifications/${id}/read`, { method: "POST" }),
+  markAllNotificationsRead: () =>
+    request("/api/notifications/read-all", { method: "POST" }),
+  getNotificationPreferences: () => request("/api/notifications/preferences"),
+  updateNotificationPreferences: (payload) =>
+    request("/api/notifications/preferences", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  getNotificationAssignments: () => request("/api/notifications/assignments"),
 };
 
 export function createSocketConnection() {

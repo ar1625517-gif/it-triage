@@ -10,7 +10,7 @@ from flask import current_app, g, jsonify, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-VALID_ROLES = {"admin", "sre", "viewer"}
+VALID_ROLES = {"admin", "sre", "developer", "user", "viewer"}
 
 
 def sanitize_text(value: str | None, max_len: int = 500) -> str:
@@ -50,14 +50,19 @@ def resolve_request_actor() -> dict[str, str]:
         return {"username": "anonymous", "role": "invalid", "authenticated": "false"}
 
     header_role = (request.headers.get("X-Operator-Role") or "").strip().lower()
+    header_user = sanitize_text(request.headers.get("X-Operator-User"), 64)
     if header_role in VALID_ROLES and not current_app.config.get("REQUIRE_AUTH", False):
-        return {"username": f"{header_role}-operator", "role": header_role, "authenticated": "header"}
+        return {
+            "username": header_user or f"{header_role}-operator",
+            "role": header_role,
+            "authenticated": "header",
+        }
 
     if current_app.config.get("REQUIRE_AUTH", False):
         return {"username": "anonymous", "role": "anonymous", "authenticated": "false"}
 
     # Open local dev mode when REQUIRE_AUTH=false and no restrictive header set
-    return {"username": "local-sre", "role": "sre", "authenticated": "dev-mode"}
+    return {"username": header_user or "local-sre", "role": "sre", "authenticated": "dev-mode"}
 
 
 def require_role(*allowed_roles: str) -> Callable:
@@ -70,6 +75,17 @@ def require_role(*allowed_roles: str) -> Callable:
             g.current_actor = actor
             if actor["role"] not in allowed_roles:
                 status = 401 if actor["role"] in {"anonymous", "invalid"} else 403
+                try:
+                    from .notification_service import notify_security_event
+
+                    notify_security_event(
+                        endpoint=request.path,
+                        actor=actor["username"],
+                        role=actor["role"],
+                        status_code=status,
+                    )
+                except Exception:
+                    pass
                 return (
                     jsonify(
                         {

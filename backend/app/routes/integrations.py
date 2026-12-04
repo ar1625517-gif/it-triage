@@ -126,6 +126,20 @@ def get_integration_status():
 
     prom_status = _check_prometheus(prom_url)
     am_status = _check_alertmanager(am_url)
+    if not prom_status["connected"]:
+        try:
+            from ..services.notification_service import notify_integration_failure
+
+            notify_integration_failure("Prometheus", prom_status.get("details", "Unreachable"))
+        except Exception:
+            pass
+    if not am_status["connected"]:
+        try:
+            from ..services.notification_service import notify_integration_failure
+
+            notify_integration_failure("Alertmanager", am_status.get("details", "Unreachable"))
+        except Exception:
+            pass
     db_status = _check_database()
     webhook_stats = get_webhook_stats()
 

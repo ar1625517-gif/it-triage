@@ -11,6 +11,11 @@ from flask import current_app
 from ..extensions import db, emit_realtime
 from ..models import Alert, Incident, Service, ServiceDependency, utcnow
 from .audit import record_audit_event
+from .notification_service import (
+    associate_user_with_incident,
+    notify_alert_event,
+    notify_incident_resolved,
+)
 
 SEVERITY_RANK = {"P1": 1, "P2": 2, "P3": 3, "P4": 4}
 _WEBHOOK_STATS = {"received_count": 0, "last_received_at": None, "last_status": "never"}
@@ -125,6 +130,7 @@ def resolve_alert_by_fingerprint(
             inc.timeline_json = timeline
             inc.updated_at = now
             incident_resolved = True
+            notify_incident_resolved(inc, note=note)
             emit_realtime("incident_updated", inc.to_dict(include_details=True))
 
     record_audit_event(
@@ -274,8 +280,57 @@ def ingest_alert(payload: dict[str, Any], auto_correlate: bool = True) -> dict[s
     db.session.flush()
 
     incident: Incident | None = None
+    is_new_incident = False
+    is_recurrence = False
+    material_change = False
     if auto_correlate:
+        prior_open_ids = {
+            i.id
+            for i in Incident.query.filter(Incident.status.in_(["open", "investigating"])).all()
+        }
+        prior_sev_map = {
+            i.id: i.severity
+            for i in Incident.query.filter(Incident.id.in_(prior_open_ids)).all()
+        } if prior_open_ids else {}
         incident = correlate_alert_to_incident(alert)
+        is_new_incident = incident.id not in prior_open_ids
+        if not is_new_incident:
+            old_sev = prior_sev_map.get(incident.id, incident.severity)
+            material_change = SEVERITY_RANK.get(incident.severity, 4) < SEVERITY_RANK.get(old_sev, 4)
+
+        if is_new_incident:
+            # Detect whether this same fingerprint/fault occurred on a previously resolved incident
+            prior_resolved_alert = (
+                Alert.query.filter(
+                    Alert.fingerprint == fingerprint,
+                    Alert.id != alert.id,
+                    Alert.status == "resolved",
+                )
+                .order_by(Alert.resolved_at.desc())
+                .first()
+            )
+            if prior_resolved_alert:
+                is_recurrence = True
+
+        # Associate reporting user or affected users if provided in payload
+        reporter = payload.get("reported_by")
+        if reporter:
+            associate_user_with_incident(
+                incident.id, str(reporter), relationship_type="reporter", reported_summary=description
+            )
+        for u in payload.get("affected_users") or []:
+            associate_user_with_incident(incident.id, str(u), relationship_type="affected_user")
+
+        notify_alert_event(
+            incident=incident,
+            service=service,
+            alert_type=alert_type,
+            severity=incident.severity,
+            description=description,
+            is_new_incident=is_new_incident,
+            is_recurrence=is_recurrence,
+            material_change=material_change,
+        )
 
     record_audit_event(
         event_type="alert_ingested",

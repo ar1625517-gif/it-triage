@@ -23,7 +23,7 @@ def list_runbooks():
 
 
 @runbooks_bp.post("/runbooks/<string:runbook_code>/execute")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def execute_runbook_direct(runbook_code: str):
     payload = request.get_json(silent=True) or {}
     try:
@@ -48,7 +48,7 @@ def list_contracts():
 
 
 @runbooks_bp.post("/contracts/<int:contract_id>/approve")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def approve_contract_route(contract_id: int):
     payload = request.get_json(silent=True) or {}
     try:
@@ -65,7 +65,7 @@ def approve_contract_route(contract_id: int):
 
 
 @runbooks_bp.post("/contracts/<int:contract_id>/reject")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def reject_contract_route(contract_id: int):
     payload = request.get_json(silent=True) or {}
     try:
@@ -80,7 +80,7 @@ def reject_contract_route(contract_id: int):
 
 
 @runbooks_bp.post("/contracts/<int:contract_id>/execute")
-@require_role("admin", "sre")
+@require_role("admin", "sre", "developer")
 def execute_contract_route(contract_id: int):
     payload = request.get_json(silent=True) or {}
     try:
