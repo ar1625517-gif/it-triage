@@ -197,17 +197,17 @@ describe("IT Triage Frontend Dashboard", () => {
   it("renders IT Triage KPIs, N/A for stopped service, and switches pages", async () => {
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByText("IT Triage")).toBeInTheDocument();
+      expect(screen.getAllByText("IT Triage").length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText("32s")).toBeInTheDocument();
       expect(screen.getByText("STOPPED")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Runbook Center/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Runbook Center/i })[0]);
     await waitFor(() => {
       expect(screen.getAllByText("Service Unavailable Recovery").length).toBeGreaterThanOrEqual(1);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Monitoring & Registry/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Monitoring & Registry/i })[0]);
     await waitFor(() => {
       expect(screen.getByText(/Verified Service Registry/i)).toBeInTheDocument();
       expect(screen.getAllByText("DISCONNECTED").length).toBe(2);

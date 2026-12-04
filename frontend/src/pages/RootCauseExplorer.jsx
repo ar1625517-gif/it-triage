@@ -102,6 +102,25 @@ export default function RootCauseExplorer({
     : null;
   const isVerifiedRoot = probable.verification_status === "verified_by_remediation";
 
+  const stepperStages = [
+    { key: "detected", label: "Detected", done: Boolean(incidentDetail) },
+    {
+      key: "investigated",
+      label: "RCA Identified",
+      done: Boolean(incidentDetail?.root_cause_summary),
+    },
+    {
+      key: "contract",
+      label: "Contract Proposed",
+      done: Boolean(incidentDetail?.contracts?.length),
+    },
+    {
+      key: "resolved",
+      label: "Verified & Resolved",
+      done: incidentDetail?.status === "resolved",
+    },
+  ];
+
   return (
     <div className="space-y-5">
       {/* Top Incident Picker & Actions */}
@@ -109,7 +128,7 @@ export default function RootCauseExplorer({
         <div className="flex items-center gap-3 flex-wrap">
           <div>
             <h2 className="text-base font-semibold text-slate-100">
-              AI Root Cause Explorer & Dependency Graph
+              AI Root Cause Explorer &amp; Dependency Graph
             </h2>
             <p className="text-xs text-slate-400">
               Separates confirmed telemetry evidence from probable unverified hypotheses
@@ -119,7 +138,7 @@ export default function RootCauseExplorer({
             aria-label="Select incident for RCA"
             value={selectedIncidentId || ""}
             onChange={(e) => onSelectIncident(Number(e.target.value))}
-            className="bg-[#090D16] border border-[#242E49] text-slate-200 text-xs rounded-lg px-3 py-2"
+            className="bg-[#060911] border border-slate-700/80 text-slate-200 text-xs rounded-lg px-3 py-2"
           >
             {(incidents || []).map((inc) => (
               <option key={inc.id} value={inc.id}>
@@ -135,7 +154,7 @@ export default function RootCauseExplorer({
               type="button"
               disabled={busyAction}
               onClick={() => onInvestigate(incidentDetail.id)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-50 transition-colors"
             >
               <BrainCircuit className="w-4 h-4" />
               Re-Run Investigation
@@ -148,7 +167,7 @@ export default function RootCauseExplorer({
                   onClick={() =>
                     onProposeContract(incidentDetail.id, probable.recommended_runbook_id)
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-colors"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   Create Contract ({probable.recommended_runbook_id})
@@ -157,6 +176,33 @@ export default function RootCauseExplorer({
           </div>
         )}
       </div>
+
+      {/* Autonomous Lifecycle Stepper */}
+      {incidentDetail && (
+        <div className="glass-panel p-3.5 grid grid-cols-2 md:grid-cols-4 gap-2.5">
+          {stepperStages.map((st, idx) => (
+            <div
+              key={st.key}
+              className={`px-3 py-2 rounded-lg border flex items-center gap-2.5 text-xs ${
+                st.done
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
+                  : "bg-[#070B13] border-slate-800 text-slate-400"
+              }`}
+            >
+              <span
+                className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                  st.done
+                    ? "bg-emerald-500/25 text-emerald-300"
+                    : "bg-slate-800 text-slate-400"
+                }`}
+              >
+                {idx + 1}
+              </span>
+              <span className="font-medium truncate">{st.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* React Flow Dependency Graph */}
       <div className="glass-panel p-4">
