@@ -26,6 +26,8 @@ from .notification_service import (
     notify_remediation_outcome,
     notify_remediation_proposed,
     notify_remediation_started,
+    notify_standalone_runbook_result,
+    notify_verification_pending,
 )
 from .rag_memory import learn_from_remediation
 
@@ -757,6 +759,7 @@ def execute_remediation_contract(
     # 3. Verification checks
     if incident:
         incident.status = "verifying"
+        notify_verification_pending(incident, contract.contract_code, runbook.runbook_id)
     verified_ok = _recover_affected_services(
         incident, force_fail=simulate_verification_failure
     )
@@ -934,38 +937,79 @@ def run_standalone_runbook(
     for step in runbook.remediation_steps_json or []:
         logs.append({"timestamp": utcnow().isoformat() + "Z", "phase": "remediation", "step": step, "status": "ok"})
 
+    verified_ok = True
+    verify_detail = f"Executed {runbook.runbook_id} ({runbook.name}) on {svc.name if svc else 'cluster'}; verification checks passed."
+
     if svc:
         svc.active_failure_mode = None
-        svc.status = "healthy"
-        if svc.cpu_pct is not None:
-            svc.cpu_pct = min(svc.cpu_pct, 30.0)
-        if svc.memory_pct is not None:
-            svc.memory_pct = min(svc.memory_pct, 46.0)
-        if svc.disk_pct is not None:
-            svc.disk_pct = min(svc.disk_pct, 42.0)
-        if svc.latency_ms is not None:
-            svc.latency_ms = min(svc.latency_ms, 48.0)
-        if svc.error_rate is not None:
-            svc.error_rate = 0.0
-        svc.last_heartbeat = utcnow()
         if svc.health_endpoint and svc.health_endpoint.endswith("/health"):
             try:
                 requests.post(svc.health_endpoint[: -len("/health")] + "/recover", timeout=1.0)
             except Exception:
                 pass
+            if current_app.config.get("ENABLE_LIVE_PROBES", True):
+                try:
+                    probe_resp = requests.get(svc.health_endpoint, timeout=1.5)
+                    if probe_resp.status_code >= 500:
+                        verified_ok = False
+                        verify_detail = (
+                            f"Verification NOT done: {svc.name} health check returned HTTP {probe_resp.status_code} after {runbook.runbook_id}."
+                        )
+                except Exception as exc:
+                    verified_ok = False
+                    verify_detail = (
+                        f"Verification NOT done: {svc.name} unreachable at {svc.health_endpoint} after {runbook.runbook_id} ({exc.__class__.__name__})."
+                    )
+
+        if verified_ok:
+            svc.status = "healthy"
+            svc.monitoring_status = "active"
+            if svc.cpu_pct is not None:
+                svc.cpu_pct = min(svc.cpu_pct, 30.0)
+            if svc.memory_pct is not None:
+                svc.memory_pct = min(svc.memory_pct, 46.0)
+            if svc.disk_pct is not None:
+                svc.disk_pct = min(svc.disk_pct, 42.0)
+            if svc.latency_ms is not None:
+                svc.latency_ms = min(svc.latency_ms, 48.0)
+            if svc.error_rate is not None:
+                svc.error_rate = 0.0
+            svc.last_heartbeat = utcnow()
+        else:
+            svc.status = "stopped"
+            svc.monitoring_status = "unreachable"
 
     for chk in runbook.verification_checks_json or []:
-        logs.append({"timestamp": utcnow().isoformat() + "Z", "phase": "verification", "step": chk, "status": "passed"})
+        logs.append(
+            {
+                "timestamp": utcnow().isoformat() + "Z",
+                "phase": "verification",
+                "step": chk,
+                "status": "passed" if verified_ok else "failed",
+            }
+        )
 
-    runbook.success_count += 1
+    if verified_ok:
+        runbook.success_count += 1
+    else:
+        runbook.failure_count += 1
     runbook.last_executed_at = utcnow()
 
     record_audit_event(
-        event_type="runbook_executed",
+        event_type="runbook_executed" if verified_ok else "runbook_verification_failed",
         entity_type="runbook",
         entity_id=runbook.runbook_id,
         actor=actor,
-        summary=f"Executed {runbook.runbook_id} ({runbook.name}) on {svc.name if svc else 'cluster'}",
+        severity="info" if verified_ok else "error",
+        summary=verify_detail,
+    )
+    notify_standalone_runbook_result(
+        runbook_id=runbook.runbook_id,
+        runbook_name=runbook.name,
+        service=svc,
+        actor=actor,
+        verified_ok=verified_ok,
+        detail=verify_detail,
     )
     db.session.commit()
     emit_realtime("runbook_executed", {"runbook": runbook.to_dict(), "service": svc.to_dict() if svc else None})
@@ -974,5 +1018,7 @@ def run_standalone_runbook(
         "runbook": runbook.to_dict(),
         "service": svc.to_dict() if svc else None,
         "logs": logs,
-        "status": "succeeded",
+        "verified": verified_ok,
+        "status": "succeeded" if verified_ok else "verification_failed",
+        "message": verify_detail,
     }

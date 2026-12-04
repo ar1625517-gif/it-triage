@@ -127,6 +127,31 @@ def test_full_role_based_notification_lifecycle_and_strict_isolation(app, client
         assert "issue_resolved" in alice_final_events
         assert "recovery health checks" in alice_final_events["issue_resolved"].lower()
 
+        # Check explicit verification_pending & verification_completed notifications
+        assert "verification_pending" in alice_final_events
+        assert "verification done" in (
+            [n["title"].lower() for n in alice_after_res["notifications"] if n["event_type"] == "issue_resolved"][0]
+        )
+        admin_final = client.get("/api/notifications", headers=_auth_header(admin_token)).get_json()
+        assert any(
+            n["incident_id"] == inc_id and n["event_type"] == "verification_completed"
+            for n in admin_final["notifications"]
+        )
+
+        # Standalone runbook execution fires verification notifications to assigned SRE/dev
+        rb_exec = client.post(
+            "/api/runbooks/RB-001/execute",
+            json={"service_slug": "payment-service"},
+            headers=_auth_header(dev_pay_token),
+        )
+        assert rb_exec.status_code == 200
+        assert rb_exec.get_json()["verified"] is True
+        dev_after_rb = client.get("/api/notifications", headers=_auth_header(dev_pay_token)).get_json()
+        assert any(
+            n["event_type"] == "runbook_verification_passed"
+            for n in dev_after_rb["notifications"]
+        )
+
         # 10. Simulate logout + fresh re-login: history persists in PostgreSQL/SQLite
         alice_token_relogin = _login(client, "alice-customer", "user")
         history_res = client.get("/api/notifications/history", headers=_auth_header(alice_token_relogin))

@@ -402,11 +402,12 @@ describe("IT Triage Frontend Dashboard", () => {
     render(<App />);
     const badge = await screen.findByTestId("unread-notification-badge");
     expect(badge).toHaveTextContent("1");
+    expect(screen.getByTestId("live-notification-popups")).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole("button", { name: /Notification Center/i })[0]);
     await waitFor(() => {
       expect(screen.getByText(/Customer Issue Updates/i)).toBeInTheDocument();
-      expect(screen.getByText(/Investigation Started \(INC-2026-003\)/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Investigation Started \(INC-2026-003\)/i).length).toBeGreaterThanOrEqual(1);
     });
   });
 });

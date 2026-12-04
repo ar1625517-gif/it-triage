@@ -54,16 +54,16 @@ function matchesRoleFilter(notification, roleKey, tab) {
   if (roleKey === "user") {
     if (tab === "reported") return ["issue_reported", "issue_detected", "issue_reoccurred"].includes(ev);
     if (tab === "investigation") return ["investigation_started", "root_cause_identified"].includes(ev);
-    if (tab === "resolution") return ["remediation_started", "resolution_failed", "additional_investigation_required"].includes(ev);
+    if (tab === "resolution") return ["remediation_started", "verification_pending", "resolution_failed", "additional_investigation_required"].includes(ev);
     if (tab === "resolved") return ev === "issue_resolved";
   } else if (roleKey === "developer") {
-    if (tab === "errors") return ev === "technical_alert";
+    if (tab === "errors") return ["technical_alert", "runbook_verification_failed"].includes(ev);
     if (tab === "critical") return notification.severity === "P1" || notification.priority === "critical";
-    if (tab === "assigned") return ["remediation_started", "remediation_succeeded", "technical_alert"].includes(ev);
+    if (tab === "assigned") return ["remediation_started", "verification_pending", "remediation_succeeded", "runbook_verification_passed", "technical_alert"].includes(ev);
     if (tab === "rca") return ev === "root_cause_identified";
-    if (tab === "actions") return ["remediation_required", "additional_investigation_required", "remediation_failed", "remediation_rolled_back", "contract_rejected"].includes(ev);
+    if (tab === "actions") return ["remediation_required", "additional_investigation_required", "remediation_failed", "remediation_rolled_back", "contract_rejected", "runbook_verification_failed"].includes(ev);
   } else {
-    if (tab === "critical_sys") return ["admin_critical_infra", "multi_service_outage", "repeated_incidents"].includes(ev);
+    if (tab === "critical_sys") return ["admin_critical_infra", "multi_service_outage", "repeated_incidents", "verification_completed"].includes(ev);
     if (tab === "infra") return ["monitoring_integration_failure", "multi_service_outage", "admin_critical_infra"].includes(ev);
     if (tab === "unresolved") return notification.incident_status && notification.incident_status !== "resolved";
     if (tab === "failures") return ["remediation_failed", "remediation_rolled_back", "remediation_rejected", "remediation_approval_required"].includes(ev);

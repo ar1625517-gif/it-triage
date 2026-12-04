@@ -604,7 +604,15 @@ def _seed_users_and_assignments() -> None:
     assignment_map = {
         "dev-payments": ["payment-api", "payment-service", "order-service"],
         "dev-platform": ["api-gateway", "auth-service", "redis-cache", "postgres-primary"],
-        "local-sre": ["postgres-primary", "api-gateway"],
+        "local-sre": [
+            "api-gateway",
+            "payment-api",
+            "auth-service",
+            "payment-service",
+            "order-service",
+            "redis-cache",
+            "postgres-primary",
+        ],
     }
     svc_by_slug = {s.slug: s for s in Service.query.all()}
     for username, slugs in assignment_map.items():

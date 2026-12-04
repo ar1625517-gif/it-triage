@@ -229,15 +229,36 @@ export default function RunbookCenter({
               </div>
 
               {lastExecution && lastExecution.runbook?.runbook_id === selected.runbook_id && (
-                <div className="p-3.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] space-y-2">
-                  <div className="text-xs font-semibold text-[#16A34A]">
-                    Execution Output ({lastExecution.service?.name})
+                <div
+                  className={`p-3.5 rounded-xl border space-y-2 ${
+                    lastExecution.verified === false
+                      ? "bg-[#FEF2F2] border-[#FECACA]"
+                      : "bg-[#F0FDF4] border-[#BBF7D0]"
+                  }`}
+                >
+                  <div
+                    className={`text-xs font-semibold ${
+                      lastExecution.verified === false ? "text-[#DC2626]" : "text-[#16A34A]"
+                    }`}
+                  >
+                    {lastExecution.verified === false
+                      ? `Verification Not Done / Failed (${lastExecution.service?.name})`
+                      : `Execution & Verification Passed (${lastExecution.service?.name})`}
                   </div>
+                  {lastExecution.message && (
+                    <div className="text-[11px] text-[#172B4D]">{lastExecution.message}</div>
+                  )}
                   <div className="space-y-1 font-mono text-[11px]">
                     {(lastExecution.logs || []).map((l, i) => (
                       <div key={i} className="text-[#172B4D]">
                         <span className="text-[#2563EB] font-semibold">[{l.phase}]</span> {l.step} —{" "}
-                        <span className="text-[#16A34A] font-semibold">{l.status}</span>
+                        <span
+                          className={`font-semibold ${
+                            l.status === "failed" ? "text-[#DC2626]" : "text-[#16A34A]"
+                          }`}
+                        >
+                          {l.status}
+                        </span>
                       </div>
                     ))}
                   </div>

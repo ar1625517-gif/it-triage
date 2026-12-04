@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -23,6 +23,7 @@ import {
 import { api, createSocketConnection } from "./api/client";
 import CopilotDrawer from "./components/CopilotDrawer";
 import NotificationBell from "./components/NotificationBell";
+import NotificationPopupStack from "./components/NotificationPopupStack";
 import CommandCenter from "./pages/CommandCenter";
 import IncidentIntelligence from "./pages/IncidentIntelligence";
 import RootCauseExplorer from "./pages/RootCauseExplorer";
@@ -143,6 +144,54 @@ export default function App() {
   const [loginRole, setLoginRole] = useState("sre");
   const [loadError, setLoadError] = useState(null);
   const [toast, setToast] = useState(null);
+  const [livePopups, setLivePopups] = useState([]);
+
+  const operatorRef = useRef(operatorSession);
+  const prefsRef = useRef(notificationPrefs);
+  const seenPopupKeysRef = useRef(new Set());
+  const initializedUserRef = useRef(null);
+
+  useEffect(() => {
+    operatorRef.current = operatorSession;
+  }, [operatorSession]);
+
+  useEffect(() => {
+    prefsRef.current = notificationPrefs;
+  }, [notificationPrefs]);
+
+  const dismissPopup = useCallback((popupKey) => {
+    setLivePopups((prev) => prev.filter((p) => p._popupKey !== popupKey));
+  }, []);
+
+  const enqueueLivePopup = useCallback(
+    (notif) => {
+      if (!notif || !notif.id) return;
+      const key = `${notif.id}:${notif.updated_at || notif.created_at || "0"}:${notif.occurrence_count || 1}`;
+      if (seenPopupKeysRef.current.has(key)) return;
+      seenPopupKeysRef.current.add(key);
+
+      const item = { ...notif, _popupKey: key };
+      setLivePopups((prev) => [item, ...prev].slice(0, 4));
+      setTimeout(() => dismissPopup(key), 8000);
+
+      if (
+        prefsRef.current?.preferences?.browser_push_enabled !== false &&
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        window.Notification.permission === "granted"
+      ) {
+        try {
+          new window.Notification(notif.title || "IT Triage Notification", {
+            body: notif.message,
+            tag: notif.dedup_key || key,
+          });
+        } catch {
+          // Ignore headless push errors
+        }
+      }
+    },
+    [dismissPopup]
+  );
 
   const showToast = (msg, type = "info") => {
     setToast({ msg, type });
@@ -203,7 +252,32 @@ export default function App() {
       if (anomRes) setAnomaliesData(anomRes);
       if (anaRes) setAnalyticsData(anaRes);
       if (meRes) setOperatorSession(meRes);
-      if (notifRes) setNotificationsData(notifRes);
+      if (notifRes) {
+        setNotificationsData(notifRes);
+        const list = notifRes.notifications || [];
+        const userKey = notifRes.username || meRes?.username || operatorRef.current.username;
+        if (initializedUserRef.current !== userKey) {
+          initializedUserRef.current = userKey;
+          // Mark existing read items seen; pop the newest unread alert so user sees active state on switch/boot
+          let poppedOne = false;
+          for (const item of list) {
+            const k = `${item.id}:${item.updated_at || item.created_at || "0"}:${item.occurrence_count || 1}`;
+            if (!item.is_read && !poppedOne) {
+              poppedOne = true;
+              enqueueLivePopup(item);
+            } else {
+              seenPopupKeysRef.current.add(k);
+            }
+          }
+        } else {
+          // Any newly arrived/updated unread notifications trigger immediate live floating popups
+          list
+            .filter((n) => !n.is_read)
+            .slice(0, 3)
+            .reverse()
+            .forEach((n) => enqueueLivePopup(n));
+        }
+      }
       if (notifHistRes) setNotificationHistory(notifHistRes);
       if (notifPrefRes) setNotificationPrefs(notifPrefRes);
       if (acctRes?.accounts) setAccounts(acctRes.accounts);
@@ -217,7 +291,7 @@ export default function App() {
       setLoadError(err.message);
       showToast(err.message, "error");
     }
-  }, []);
+  }, [enqueueLivePopup]);
 
   const refreshSelectedIncident = useCallback(async (incId) => {
     if (!incId) return;
@@ -263,27 +337,21 @@ export default function App() {
       socket.on("alert_updated", handleEvent);
       socket.on("incident_updated", handleEvent);
       socket.on("contract_updated", handleEvent);
-      socket.on("notification_updated", () => {
+      socket.on("notification_updated", (payload) => {
         api.getNotifications?.().then(setNotificationsData).catch(() => {});
+        if (
+          payload &&
+          !payload.is_read &&
+          payload.recipient_username === operatorRef.current.username
+        ) {
+          enqueueLivePopup(payload);
+        }
       });
       socket.on("notification_created", (payload) => {
         api.getNotifications?.().then(setNotificationsData).catch(() => {});
         api.getNotificationHistory?.().then(setNotificationHistory).catch(() => {});
-        if (
-          payload?.recipient_username === operatorSession.username &&
-          notificationPrefs?.preferences?.browser_push_enabled !== false &&
-          typeof window !== "undefined" &&
-          "Notification" in window &&
-          window.Notification.permission === "granted"
-        ) {
-          try {
-            new window.Notification(payload.title || "IT Triage Notification", {
-              body: payload.message,
-              tag: payload.dedup_key,
-            });
-          } catch {
-            // Ignore browser push errors in headless environments
-          }
+        if (payload?.recipient_username === operatorRef.current.username) {
+          enqueueLivePopup(payload);
         }
       });
     } catch {
@@ -294,7 +362,7 @@ export default function App() {
       clearInterval(pollId);
       if (socket) socket.disconnect();
     };
-  }, [refreshAll, refreshSelectedIncident, selectedIncidentId]);
+  }, [refreshAll, refreshSelectedIncident, selectedIncidentId, enqueueLivePopup]);
 
   const runAction = async (fn, successMsg) => {
     setBusyAction(true);
@@ -775,6 +843,16 @@ export default function App() {
         onClose={() => setCopilotOpen(false)}
         selectedIncident={selectedIncidentDetail}
         onAskCopilot={(q, incId) => api.askCopilot(q, incId)}
+      />
+
+      <NotificationPopupStack
+        popups={livePopups}
+        onDismiss={dismissPopup}
+        onMarkRead={(id) => runAction(() => api.markNotificationRead(id))}
+        onNavigateToIncident={(incId) => {
+          setSelectedIncidentId(incId);
+          setActivePage("incidents");
+        }}
       />
 
       {authModalOpen && (

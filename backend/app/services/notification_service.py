@@ -55,13 +55,17 @@ USER_EVENT_MESSAGES: dict[str, tuple[str, str]] = {
         "Resolution in Progress",
         "Your reported issue is currently being resolved. Our technical team is working on it.",
     ),
+    "verification_pending": (
+        "Verification Not Completed Yet",
+        "Remediation steps are awaiting or running recovery verification checks; verification has not completed yet.",
+    ),
     "issue_resolved": (
-        "Issue Resolved",
+        "Verification Done — Issue Resolved",
         "Your issue has been successfully resolved. The affected service has passed its recovery health checks.",
     ),
     "resolution_failed": (
-        "Resolution Failed",
-        "We encountered a problem while resolving your issue. Our technical team is investigating further.",
+        "Verification Failed (Not Done) — Resolution Failed",
+        "We encountered a problem while resolving your issue and recovery verification failed. Our technical team is investigating further.",
     ),
     "additional_investigation_required": (
         "Additional Investigation Required",
@@ -603,16 +607,17 @@ def notify_remediation_proposed(incident: Incident, contract_code: str, risk_lev
         incident.severity,
     )
     if requires_approval:
+        _notify_associated_users(incident, "verification_pending")
         for dev in _get_assigned_developers(incident, svc):
             _upsert_notification(
                 recipient_username=dev.username,
                 recipient_role="developer",
                 event_type="remediation_required",
                 category="developer_required_actions",
-                title=f"Action Required: Approve/Inspect {contract_code} for {incident.code}",
+                title=f"Action Required (Verification Not Done): Approve {contract_code} for {incident.code}",
                 message=(
-                    f"Action required: Incident {incident.code} requires technical review and approval "
-                    f"for contract {contract_code} (risk: {risk_level.upper()})."
+                    f"Action required: Incident {incident.code} verification is NOT done yet — "
+                    f"contract {contract_code} awaits technical approval (risk: {risk_level.upper()})."
                 ),
                 severity=incident.severity,
                 incident=incident,
@@ -651,6 +656,33 @@ def notify_remediation_started(incident: Incident, contract_code: str, runbook_i
         )
 
 
+def notify_verification_pending(incident: Incident, contract_code: str, runbook_id: str) -> None:
+    """Explicitly notify user & assigned developers while recovery verification is running / not done yet."""
+    _notify_associated_users(incident, "verification_pending")
+    svc = incident.primary_service
+    tech = _build_technical_details(
+        incident,
+        svc,
+        f"Running verification checks for {runbook_id} ({contract_code}) — verification not yet completed.",
+        incident.severity,
+    )
+    for dev in _get_assigned_developers(incident, svc):
+        _upsert_notification(
+            recipient_username=dev.username,
+            recipient_role="developer",
+            event_type="verification_pending",
+            category="developer_assigned_incidents",
+            title=f"Verification In Progress (Not Done Yet): {incident.code}",
+            message=(
+                f"Executing recovery verification checks for {runbook_id} ({contract_code}) on {incident.code}. "
+                "Incident remains open until verification passes."
+            ),
+            severity=incident.severity,
+            incident=incident,
+            technical_details=tech,
+        )
+
+
 def notify_remediation_outcome(
     *,
     incident: Incident,
@@ -666,7 +698,7 @@ def notify_remediation_outcome(
     if succeeded:
         _notify_associated_users(incident, "issue_resolved")
         tech = _build_technical_details(
-            incident, svc, f"Verified recovery using {runbook_id}", incident.severity
+            incident, svc, f"Verification passed using {runbook_id}", incident.severity
         )
         for dev in _get_assigned_developers(incident, svc):
             _upsert_notification(
@@ -674,9 +706,9 @@ def notify_remediation_outcome(
                 recipient_role="developer",
                 event_type="remediation_succeeded",
                 category="developer_assigned_incidents",
-                title=f"Incident Resolved: {incident.code} ({runbook_id})",
+                title=f"Verification Done — Incident Resolved: {incident.code} ({runbook_id})",
                 message=(
-                    f"{incident.code} verified healthy after {runbook_id} ({contract_code}). "
+                    f"Verification PASSED and completed for {incident.code} after {runbook_id} ({contract_code}). "
                     f"MTTR: {incident.mttr_seconds or 0}s."
                 ),
                 severity="P4",
@@ -684,9 +716,22 @@ def notify_remediation_outcome(
                 incident=incident,
                 technical_details=tech,
             )
+        if incident.severity in {"P1", "P2"}:
+            _notify_admins(
+                event_type="verification_completed",
+                title=f"Verification Done — {incident.code} Resolved",
+                message=(
+                    f"Remediation verification PASSED for {incident.code} ({runbook_id} / {contract_code}); "
+                    f"affected services healthy (MTTR: {incident.mttr_seconds or 0}s)."
+                ),
+                severity="P4",
+                incident=incident,
+                service=svc,
+                technical_details=tech,
+            )
     else:
         _notify_associated_users(incident, "resolution_failed")
-        detail = reason or f"Verification failed after executing {runbook_id} ({contract_code})."
+        detail = reason or f"Verification failed (NOT completed) after executing {runbook_id} ({contract_code})."
         tech = _build_technical_details(incident, svc, detail, "P1")
         ev_type = "remediation_rolled_back" if (rolled_back or timed_out) else "remediation_failed"
 
@@ -696,10 +741,10 @@ def notify_remediation_outcome(
                 recipient_role="developer",
                 event_type=ev_type,
                 category="developer_required_actions",
-                title=f"CRITICAL: Remediation Failed & Rolled Back on {incident.code}",
+                title=f"CRITICAL: Verification Failed (Not Done) & Rolled Back on {incident.code}",
                 message=(
-                    f"CRITICAL: {runbook_id} ({contract_code}) failed verification on {incident.code} "
-                    f"and was rolled back. Escalated to {incident.escalated_to or 'On-Call SRE'}. {detail}"
+                    f"CRITICAL: Verification FAILED for {runbook_id} ({contract_code}) on {incident.code}; "
+                    f"changes were rolled back. Escalated to {incident.escalated_to or 'On-Call SRE'}. {detail}"
                 ),
                 severity="P1",
                 incident=incident,
@@ -708,14 +753,58 @@ def notify_remediation_outcome(
 
         _notify_admins(
             event_type=ev_type,
-            title=f"Remediation Failure & Rollback Alert: {incident.code}",
+            title=f"Verification Failed (Not Done) & Rollback Alert: {incident.code}",
             message=(
-                f"Contract {contract_code} ({runbook_id}) failed verification on {incident.code} "
+                f"Contract {contract_code} ({runbook_id}) failed recovery verification on {incident.code} "
                 f"and triggered rollback + escalation. {detail}"
             ),
             severity="P1",
             incident=incident,
             service=svc,
+            technical_details=tech,
+        )
+
+
+def notify_standalone_runbook_result(
+    *,
+    runbook_id: str,
+    runbook_name: str,
+    service: Service | None,
+    actor: str,
+    verified_ok: bool,
+    detail: str,
+) -> None:
+    """Notify assigned developers (and admin on failure) when a standalone runbook runs & verifies."""
+    tech = _build_technical_details(
+        None, service, detail, "P1" if not verified_ok else "P4"
+    )
+    devs = _get_assigned_developers(None, service)
+    for dev in devs:
+        _upsert_notification(
+            recipient_username=dev.username,
+            recipient_role="developer",
+            event_type="runbook_verification_passed" if verified_ok else "runbook_verification_failed",
+            category="developer_assigned_incidents" if verified_ok else "developer_required_actions",
+            title=(
+                f"Verification Done ({runbook_id} on {service.name if service else 'cluster'})"
+                if verified_ok
+                else f"Verification Not Done / Failed ({runbook_id} on {service.name if service else 'cluster'})"
+            ),
+            message=detail,
+            severity="P4" if verified_ok else "P1",
+            priority="low" if verified_ok else "critical",
+            service_slug=service.slug if service else None,
+            technical_details=tech,
+            dedup_key=f"{dev.username}:standalone:{runbook_id}:{service.slug if service else 'cluster'}:{'ok' if verified_ok else 'fail'}",
+            dedup_window_minutes=1,
+        )
+    if not verified_ok:
+        _notify_admins(
+            event_type="remediation_failed",
+            title=f"Runbook Verification Failed: {runbook_id}",
+            message=detail,
+            severity="P1",
+            service=service,
             technical_details=tech,
         )
 
