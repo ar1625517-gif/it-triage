@@ -1,0 +1,216 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+
+const mockOverview = {
+  kpis: {
+    total_services: 7,
+    healthy_services: 6,
+    unhealthy_services: 1,
+    active_incidents: 1,
+    critical_incidents: 1,
+    resolved_incidents: 2,
+    mttr_seconds: 32.0,
+    alert_volume: 9,
+    system_health_pct: 78.2,
+    cpu_pct: 18.4,
+    memory_pct: 52.1,
+    memory_available_mb: 7200,
+    memory_total_mb: 16384,
+    disk_pct: 41.0,
+    disk_available_gb: 120.5,
+    api_response_time_ms: 4.2,
+    error_rate_pct: 0.0,
+  },
+  host_metrics: {
+    available: true,
+    source: "psutil-host",
+    cpu_pct: 18.4,
+    memory_available_mb: 7200,
+    memory_total_mb: 16384,
+    net_bytes_sent_mb: 12.4,
+    net_bytes_recv_mb: 44.1,
+    timestamp: "2026-12-04T06:00:00Z",
+  },
+  application_metrics: {
+    available: true,
+    source: "flask-middleware+psutil-proc",
+    pid: 1234,
+    process_cpu_pct: 1.2,
+    process_memory_mb: 48.5,
+    total_requests: 12,
+  },
+  container_metrics: {
+    available: false,
+    source: "docker/cadvisor",
+    reason: "Container runtime / cAdvisor not configured in local host mode",
+    containers: [],
+  },
+  severity_distribution: [{ severity: "P1", count: 1 }],
+  metric_series: [{ time: "11:00", cpu_pct: 18, memory_pct: 52, latency_ms: 4.2, error_rate: 0.0 }],
+  incident_trend: [{ period: "12-04 11:00", opened: 1, resolved: 0 }],
+  services: [
+    {
+      id: 1,
+      slug: "order-service",
+      name: "Order Processing Service",
+      container_name: "sentinel-order-service",
+      service_type: "http-microservice",
+      port: 5104,
+      health_endpoint: "http://127.0.0.1:5104/health",
+      monitoring_status: "unreachable",
+      status: "stopped",
+      version: "v4.2.0",
+      cpu_pct: null,
+      memory_pct: null,
+      response_time_ms: null,
+      error_rate: null,
+      dependencies: ["postgres-primary"],
+      metric_source: "probe-unreachable",
+      last_health_check: "2026-12-04T06:00:00Z",
+    },
+  ],
+  recent_incidents: [
+    {
+      id: 3,
+      code: "INC-2026-003",
+      title: "Order Service Stopped",
+      severity: "P1",
+      status: "open",
+      primary_service_name: "Order Processing Service",
+      created_at: "2026-12-04T05:30:00Z",
+    },
+  ],
+  live_events: [
+    {
+      id: 1,
+      event_type: "alert_ingested",
+      summary: "Order Processing Service Is STOPPED",
+      timestamp: "2026-12-04T05:31:00Z",
+    },
+  ],
+};
+
+const mockRunbooks = [
+  {
+    id: 1,
+    runbook_id: "RB-001",
+    name: "Service Unavailable Recovery",
+    description: "Restart and verify health",
+    incident_types: ["service_unavailable"],
+    preconditions: ["Probe failing"],
+    diagnostic_steps: ["Check /health"],
+    remediation_steps: ["Graceful restart"],
+    verification_checks: ["HTTP 200 OK"],
+    rollback_steps: ["Failover"],
+    risk_level: "medium",
+    estimated_duration_sec: 35,
+    success_count: 1,
+    failure_count: 0,
+    success_rate: 100,
+  },
+];
+
+const mockIntegrations = {
+  integrations: {
+    prometheus: { name: "Prometheus", connected: false, status: "disconnected", details: "Unreachable" },
+    alertmanager: { name: "Alertmanager", connected: false, status: "disconnected", details: "Unreachable" },
+    database: { name: "Database", connected: true, status: "connected", details: "SQLite responding" },
+    flask_webhook: { name: "Flask Alertmanager Webhook", connected: true, status: "listening", details: "Endpoint active" },
+    websocket: { name: "Flask-SocketIO Realtime Stream", connected: true, status: "listening", details: "Active" },
+  },
+  system_scopes: {
+    host_machine: mockOverview.host_metrics,
+    application_process: mockOverview.application_metrics,
+    docker_containers: mockOverview.container_metrics,
+  },
+};
+
+describe("IT Triage Frontend Dashboard", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url) => {
+        const u = String(url);
+        if (u.includes("/api/dashboard/overview")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockOverview) });
+        }
+        if (u.includes("/api/integrations/status")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockIntegrations) });
+        }
+        if (u.includes("/api/incidents/3")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                id: 3,
+                code: "INC-2026-003",
+                title: "Order Service Stopped",
+                severity: "P1",
+                status: "open",
+                primary_service_name: "Order Processing Service",
+                affected_services: ["order-service"],
+                confirmed_evidence: [{ type: "log_entry", service: "order-service", detail: "Connection refused", timestamp: "2026-12-04T05:30:00Z" }],
+                probable_cause: { title: "Service Unavailable", recommended_runbook_id: "RB-001", verification_status: "probable_unverified" },
+                contributing_factors: [],
+                alternative_hypotheses: [],
+                alerts: [],
+                timeline: [],
+                logs: [],
+                deployments: [],
+              }),
+          });
+        }
+        if (u.includes("/api/incidents")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ incidents: mockOverview.recent_incidents }) });
+        }
+        if (u.includes("/api/alerts")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ alerts: [] }) });
+        }
+        if (u.includes("/api/services/topology")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ nodes: [], edges: [] }) });
+        }
+        if (u.includes("/api/services")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ services: mockOverview.services }) });
+        }
+        if (u.includes("/api/runbooks")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ runbooks: mockRunbooks }) });
+        }
+        if (u.includes("/api/contracts")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ contracts: [] }) });
+        }
+        if (u.includes("/api/memory")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ memories: [] }) });
+        }
+        if (u.includes("/api/audit")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ events: [] }) });
+        }
+        if (u.includes("/api/simulate/scenarios")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ scenarios: [] }) });
+        }
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      })
+    );
+  });
+
+  it("renders IT Triage KPIs, N/A for stopped service, and switches pages", async () => {
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("IT Triage")).toBeInTheDocument();
+      expect(screen.getByText("32s")).toBeInTheDocument();
+      expect(screen.getByText("STOPPED")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Runbook Center/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Service Unavailable Recovery").length).toBeGreaterThanOrEqual(1);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Monitoring & Registry/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Verified Service Registry/i)).toBeInTheDocument();
+      expect(screen.getAllByText("DISCONNECTED").length).toBe(2);
+    });
+  });
+});

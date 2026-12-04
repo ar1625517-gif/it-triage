@@ -1,0 +1,38 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "id": null,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Service CPU Utilization (%)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [{ "expr": "sentinel_service_cpu_percent", "legendFormat": "{{service}}" }]
+    },
+    {
+      "id": 2,
+      "title": "Service Latency (ms)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [{ "expr": "sentinel_service_latency_ms", "legendFormat": "{{service}}" }]
+    },
+    {
+      "id": 3,
+      "title": "Service Error Rate (%)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [{ "expr": "sentinel_service_error_rate", "legendFormat": "{{service}}" }]
+    },
+    {
+      "id": 4,
+      "title": "Active Unresolved Incidents",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [{ "expr": "sentinel_active_incidents", "legendFormat": "Active Incidents" }]
+    }
+  ],
+  "schemaVersion": 39,
+  "title": "SENTINEL-X Fleet Telemetry",
+  "uid": "sentinel-x-fleet"
+}

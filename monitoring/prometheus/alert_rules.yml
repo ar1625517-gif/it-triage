@@ -1,0 +1,74 @@
+groups:
+  - name: it_triage_alerts
+    rules:
+      - alert: ServiceUnavailable
+        expr: sentinel_service_up == 0
+        for: 15s
+        labels:
+          severity: critical
+          alert_type: service_unavailable
+        annotations:
+          summary: "Service {{ $labels.service }} is unavailable"
+          description: "Health probe for {{ $labels.service }} failed (sentinel_service_up == 0)."
+
+      - alert: HighCPUUsage
+        expr: sentinel_service_cpu_percent > 85 or sentinel_node_cpu_percent > 85
+        for: 30s
+        labels:
+          severity: high
+          alert_type: high_cpu
+        annotations:
+          summary: "High CPU usage detected on {{ $labels.service }}"
+          description: "CPU utilization exceeded 85% sustained threshold."
+
+      - alert: HighMemoryUsage
+        expr: sentinel_service_memory_percent > 85 or sentinel_node_memory_percent > 85
+        for: 30s
+        labels:
+          severity: high
+          alert_type: high_memory
+        annotations:
+          summary: "High memory usage detected on {{ $labels.service }}"
+          description: "Memory utilization exceeded 85% sustained threshold."
+
+      - alert: HighDiskUsage
+        expr: (100 - ((node_filesystem_avail_bytes / node_filesystem_size_bytes) * 100)) > 85
+        for: 1m
+        labels:
+          severity: medium
+          service: order-service
+          alert_type: disk_exhaustion
+        annotations:
+          summary: "High disk utilization (>85%)"
+          description: "Disk volume utilization exceeded 85%."
+
+      - alert: HighAPILatency
+        expr: sentinel_service_latency_ms > 500 or sentinel_node_latency_ms > 500
+        for: 20s
+        labels:
+          severity: high
+          alert_type: api_latency
+        annotations:
+          summary: "Elevated API latency on {{ $labels.service }}"
+          description: "Service latency breached 500ms SLA."
+
+      - alert: HighErrorRate
+        expr: sentinel_service_error_rate > 5 or sentinel_node_error_rate > 5
+        for: 20s
+        labels:
+          severity: critical
+          alert_type: error_spike
+        annotations:
+          summary: "High HTTP error rate on {{ $labels.service }}"
+          description: "Error rate exceeded 5% threshold."
+
+      - alert: DatabaseConnectivityFailure
+        expr: sentinel_db_up == 0
+        for: 10s
+        labels:
+          severity: critical
+          service: postgres-primary
+          alert_type: database_connection_failure
+        annotations:
+          summary: "PostgreSQL Primary connectivity failure"
+          description: "Database health check (SELECT 1) failed."
