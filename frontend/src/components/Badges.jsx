@@ -1,46 +1,46 @@
 import React from "react";
 
 const SEVERITY_STYLES = {
-  P1: "bg-rose-500/12 text-rose-300 border-rose-500/35 ring-1 ring-inset ring-rose-500/20",
-  P2: "bg-amber-500/12 text-amber-300 border-amber-500/35 ring-1 ring-inset ring-amber-500/20",
-  P3: "bg-sky-500/12 text-sky-300 border-sky-500/35 ring-1 ring-inset ring-sky-500/20",
-  P4: "bg-slate-500/15 text-slate-300 border-slate-500/35",
+  P1: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  P2: "bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]",
+  P3: "bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]",
+  P4: "bg-[#F1F5F9] text-[#64748B] border-[#CBD5E1]",
 };
 
 const STATUS_STYLES = {
-  healthy: "bg-emerald-500/12 text-emerald-300 border-emerald-500/30",
-  degraded: "bg-amber-500/12 text-amber-300 border-amber-500/30",
-  critical: "bg-rose-500/12 text-rose-300 border-rose-500/35",
-  unhealthy: "bg-rose-500/12 text-rose-300 border-rose-500/35",
-  stopped: "bg-rose-500/15 text-rose-300 border-rose-500/40",
-  unknown: "bg-slate-700/30 text-slate-300 border-slate-600/50",
-  offline: "bg-rose-500/15 text-rose-300 border-rose-500/40",
-  connected: "bg-emerald-500/12 text-emerald-300 border-emerald-500/30",
-  listening: "bg-emerald-500/12 text-emerald-300 border-emerald-500/30",
-  disconnected: "bg-rose-500/12 text-rose-300 border-rose-500/35",
-  open: "bg-rose-500/12 text-rose-300 border-rose-500/30",
-  investigating: "bg-violet-500/12 text-violet-300 border-violet-500/30",
-  awaiting_approval: "bg-amber-500/12 text-amber-300 border-amber-500/30",
-  remediating: "bg-blue-500/12 text-blue-300 border-blue-500/30",
-  verifying: "bg-cyan-500/12 text-cyan-300 border-cyan-500/30",
-  resolved: "bg-emerald-500/12 text-emerald-300 border-emerald-500/30",
-  escalated: "bg-fuchsia-500/12 text-fuchsia-300 border-fuchsia-500/30",
-  firing: "bg-rose-500/12 text-rose-300 border-rose-500/30",
-  correlated: "bg-violet-500/12 text-violet-300 border-violet-500/30",
-  acknowledged: "bg-sky-500/12 text-sky-300 border-sky-500/30",
-  pending: "bg-amber-500/12 text-amber-300 border-amber-500/30",
-  approved: "bg-emerald-500/12 text-emerald-300 border-emerald-500/30",
-  auto_approved: "bg-blue-500/12 text-blue-300 border-blue-500/30",
-  rejected: "bg-rose-500/12 text-rose-300 border-rose-500/30",
-  succeeded: "bg-emerald-500/12 text-emerald-300 border-emerald-500/30",
-  rolled_back: "bg-orange-500/12 text-orange-300 border-orange-500/30",
+  healthy: "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]",
+  degraded: "bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]",
+  critical: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  unhealthy: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  stopped: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  unknown: "bg-[#F1F5F9] text-[#64748B] border-[#CBD5E1]",
+  offline: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  connected: "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]",
+  listening: "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]",
+  disconnected: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  open: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  investigating: "bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]",
+  awaiting_approval: "bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]",
+  remediating: "bg-[#F0FDFA] text-[#0D9488] border-[#99F6E4]",
+  verifying: "bg-[#F0FDFA] text-[#0D9488] border-[#99F6E4]",
+  resolved: "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]",
+  escalated: "bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]",
+  firing: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  correlated: "bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]",
+  acknowledged: "bg-[#F0FDFA] text-[#0D9488] border-[#99F6E4]",
+  pending: "bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]",
+  approved: "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]",
+  auto_approved: "bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]",
+  rejected: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  succeeded: "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]",
+  rolled_back: "bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]",
 };
 
 const RISK_STYLES = {
-  low: "bg-emerald-500/12 text-emerald-300 border-emerald-500/30",
-  medium: "bg-amber-500/12 text-amber-300 border-amber-500/30",
-  high: "bg-rose-500/12 text-rose-300 border-rose-500/35",
-  critical: "bg-red-600/20 text-red-200 border-red-500/50",
+  low: "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]",
+  medium: "bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]",
+  high: "bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]",
+  critical: "bg-[#FEF2F2] text-[#DC2626] border-[#FCA5A5]",
 };
 
 export function fmtMetric(value, suffix = "") {
@@ -54,7 +54,7 @@ export function SeverityBadge({ severity }) {
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold tracking-wide rounded-md border ${
-        SEVERITY_STYLES[severity] || SEVERITY_STYLES.P3
+        SEVERITY_STYLES[severity] || SEVERITY_STYLES.P4
       }`}
     >
       {severity}
@@ -68,10 +68,10 @@ export function StatusBadge({ status }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider rounded-full border ${
-        STATUS_STYLES[normalized] || "bg-slate-800/70 text-slate-300 border-slate-700"
+        STATUS_STYLES[normalized] || "bg-[#F1F5F9] text-[#64748B] border-[#CBD5E1]"
       }`}
     >
-      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-90" />
+      <span className="w-1.5 h-1.5 rounded-full bg-current" />
       {label}
     </span>
   );
@@ -98,46 +98,50 @@ export function KpiCard({
   progressPct = null,
 }) {
   const accentMap = {
-    blue: "bg-blue-500/10 text-blue-400 border-blue-500/25",
-    purple: "bg-violet-500/10 text-violet-400 border-violet-500/25",
-    emerald: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25",
-    amber: "bg-amber-500/10 text-amber-400 border-amber-500/25",
-    rose: "bg-rose-500/10 text-rose-400 border-rose-500/25",
+    blue: "bg-[#EFF6FF] text-[#2563EB] border-[#DBEAFE]",
+    navy: "bg-[#EEF2F7] text-[#142B4A] border-[#CBD5E1]",
+    teal: "bg-[#F0FDFA] text-[#0D9488] border-[#CCFBF1]",
+    emerald: "bg-[#F0FDF4] text-[#16A34A] border-[#DCFCE7]",
+    amber: "bg-[#FFFBEB] text-[#D97706] border-[#FEF3C7]",
+    rose: "bg-[#FEF2F2] text-[#DC2626] border-[#FEE2E2]",
   };
   const barColorMap = {
-    blue: "bg-blue-500",
-    purple: "bg-violet-500",
-    emerald: "bg-emerald-500",
-    amber: "bg-amber-500",
-    rose: "bg-rose-500",
+    blue: "bg-[#2563EB]",
+    navy: "bg-[#142B4A]",
+    teal: "bg-[#0D9488]",
+    emerald: "bg-[#16A34A]",
+    amber: "bg-[#D97706]",
+    rose: "bg-[#DC2626]",
   };
 
+  const resolvedAccent = accentMap[accent] ? accent : "blue";
+
   return (
-    <div className="glass-panel p-4 flex flex-col justify-between transition-all duration-150 hover:border-slate-700/90 hover:bg-[#0E1422]">
+    <div className="enterprise-card p-4 flex flex-col justify-between transition-all duration-150 hover:shadow-[0_4px_12px_rgba(20,43,74,0.08)] hover:border-[#CBD5E1]">
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
           {title}
         </span>
         {Icon && (
-          <div className={`p-1.5 rounded-lg border ${accentMap[accent]}`}>
+          <div className={`p-1.5 rounded-lg border ${accentMap[resolvedAccent]}`}>
             <Icon className="w-3.5 h-3.5" />
           </div>
         )}
       </div>
       <div className="mt-2.5 flex items-baseline justify-between gap-2">
-        <span className="text-2xl font-bold tracking-tight text-slate-50 tabular-nums">
+        <span className="text-2xl font-bold tracking-tight text-[#142B4A] tabular-nums">
           {value}
         </span>
         {subtext && (
-          <span className="text-[11px] text-slate-400 font-medium truncate">
+          <span className="text-[11px] text-[#64748B] font-medium truncate">
             {subtext}
           </span>
         )}
       </div>
       {progressPct !== null && progressPct !== undefined && !Number.isNaN(progressPct) && (
-        <div className="mt-2.5 h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+        <div className="mt-2.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${barColorMap[accent]}`}
+            className={`h-full rounded-full transition-all duration-300 ${barColorMap[resolvedAccent]}`}
             style={{ width: `${Math.max(0, Math.min(100, progressPct))}%` }}
           />
         </div>

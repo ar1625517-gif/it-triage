@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { BookOpen, CheckCircle2, Play, RotateCcw, Shield, Terminal } from "lucide-react";
-import { RiskBadge } from "../components/Badges";
+import { BookOpen, CheckCircle2, Clock, Eye, Play, RotateCcw, Shield, Terminal } from "lucide-react";
+import { RiskBadge, StatusBadge, formatUtcTime } from "../components/Badges";
 
 export default function RunbookCenter({
   runbooks,
@@ -15,21 +15,24 @@ export default function RunbookCenter({
   const selected =
     (runbooks || []).find((r) => r.runbook_id === selectedCode) || (runbooks || [])[0];
 
-  const handleRun = async () => {
-    if (!selected) return;
-    const res = await onExecuteRunbook(selected.runbook_id, targetService);
+  const handleRun = async (rbCode = selected?.runbook_id) => {
+    if (!rbCode) return;
+    setSelectedCode(rbCode);
+    const res = await onExecuteRunbook(rbCode, targetService);
     setLastExecution(res);
   };
 
+  const targetServiceObj = (services || []).find((s) => s.slug === targetService);
+
   return (
     <div className="space-y-5">
-      <div className="glass-panel p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="enterprise-card p-4 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-100">
+          <h2 className="text-base font-semibold text-[#142B4A]">
             Runbook Center (8 Predefined SRE Runbooks)
           </h2>
-          <p className="text-xs text-slate-400">
-            Standardized diagnostic, remediation, verification, and rollback procedures with success telemetry
+          <p className="text-xs text-[#64748B]">
+            Standardized diagnostic, remediation, verification, and rollback procedures with execution telemetry
           </p>
         </div>
 
@@ -38,7 +41,7 @@ export default function RunbookCenter({
             aria-label="Target service for runbook"
             value={targetService}
             onChange={(e) => setTargetService(e.target.value)}
-            className="bg-[#090D16] border border-[#242E49] text-slate-200 text-xs rounded-lg px-3 py-2"
+            className="enterprise-input text-xs px-3 py-2"
           >
             {(services || []).map((s) => (
               <option key={s.id} value={s.slug}>
@@ -49,8 +52,8 @@ export default function RunbookCenter({
           <button
             type="button"
             disabled={busyAction || !selected}
-            onClick={handleRun}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 text-white disabled:opacity-50"
+            onClick={() => handleRun(selected?.runbook_id)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-xs disabled:opacity-50 transition-colors"
           >
             <Play className="w-3.5 h-3.5" />
             Execute {selected?.runbook_id}
@@ -59,67 +62,112 @@ export default function RunbookCenter({
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Runbook List */}
-        <div className="glass-panel p-4 xl:col-span-5 space-y-2.5 max-h-[650px] overflow-y-auto">
+        {/* Runbook Cards List */}
+        <div className="enterprise-card p-4 xl:col-span-5 space-y-2.5 max-h-[680px] overflow-y-auto">
           {(runbooks || []).map((rb) => {
             const active = selected?.runbook_id === rb.runbook_id;
+            const totalRuns = (rb.success_count || 0) + (rb.failure_count || 0);
+            const execStatus = totalRuns === 0 ? "unknown" : rb.failure_count > 0 && rb.success_count === 0 ? "rolled_back" : "succeeded";
             return (
-              <button
+              <div
                 key={rb.runbook_id}
-                type="button"
-                onClick={() => setSelectedCode(rb.runbook_id)}
-                className={`w-full text-left p-3.5 rounded-xl border transition-all ${
+                className={`p-3.5 rounded-xl border transition-all ${
                   active
-                    ? "bg-violet-500/10 border-violet-500/50"
-                    : "bg-[#090C15] border-[#1A2237] hover:border-slate-700"
+                    ? "bg-[#EFF6FF] border-[#2563EB]"
+                    : "bg-[#F8FAFC] border-[#E2E8F0] hover:border-[#CBD5E1] hover:bg-white"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-blue-300">
-                    {rb.runbook_id}
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-[#2563EB]">
+                      {rb.runbook_id}
+                    </span>
+                    <RiskBadge risk={rb.risk_level} />
+                  </div>
+                  <StatusBadge status={execStatus} />
+                </div>
+
+                <div className="text-sm font-semibold text-[#142B4A] mt-1.5">{rb.name}</div>
+                <p className="text-xs text-[#64748B] mt-1 line-clamp-2">{rb.description}</p>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2 border-t border-[#E2E8F0]/80 text-[11px] text-[#64748B]">
+                  <span className="font-mono">
+                    Types: {(rb.incident_types || []).slice(0, 2).join(", ")}
                   </span>
-                  <RiskBadge risk={rb.risk_level} />
+                  <span className="flex items-center gap-1 font-mono">
+                    <Clock className="w-3 h-3" />
+                    {rb.last_executed_at ? formatUtcTime(rb.last_executed_at) : "Never"}
+                  </span>
                 </div>
-                <div className="text-sm font-semibold text-slate-100 mt-1.5">{rb.name}</div>
-                <p className="text-xs text-slate-400 mt-1 line-clamp-2">{rb.description}</p>
-                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 font-mono">
-                  <span>Success rate: {rb.success_rate}%</span>
-                  <span>Est: {rb.estimated_duration_sec}s</span>
+
+                <div className="flex items-center justify-between gap-2 mt-2.5">
+                  <span className="text-[11px] font-mono font-semibold text-[#16A34A]">
+                    {rb.success_rate}% success ({totalRuns} runs)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCode(rb.runbook_id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white hover:bg-[#F1F5F9] text-[#142B4A] border border-[#E2E8F0]"
+                    >
+                      <Eye className="w-3 h-3" />
+                      View
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => handleRun(rb.runbook_id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white disabled:opacity-50"
+                    >
+                      <Play className="w-3 h-3" />
+                      Execute
+                    </button>
+                  </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
 
         {/* Selected Runbook Specification & Execution Log */}
-        <div className="glass-panel p-5 xl:col-span-7 space-y-4">
+        <div className="enterprise-card p-5 xl:col-span-7 space-y-4">
           {!selected ? (
-            <div className="py-12 text-center text-slate-400 text-sm">Loading runbooks...</div>
+            <div className="py-12 text-center text-[#64748B] text-sm">Loading runbooks...</div>
           ) : (
             <>
-              <div className="border-b border-[#1E263D] pb-4">
+              <div className="border-b border-[#E2E8F0] pb-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-violet-400" />
-                    <span className="font-mono text-sm font-bold text-blue-300">
+                    <BookOpen className="w-4 h-4 text-[#2563EB]" />
+                    <span className="font-mono text-sm font-bold text-[#2563EB]">
                       {selected.runbook_id}
                     </span>
                     <RiskBadge risk={selected.risk_level} />
                   </div>
-                  <span className="text-xs font-mono text-emerald-400">
+                  <span className="text-xs font-mono font-semibold text-[#16A34A]">
                     {selected.success_count} passed · {selected.failure_count} failed (
                     {selected.success_rate}%)
                   </span>
                 </div>
-                <h3 className="text-base font-semibold text-slate-100 mt-2">
+                <h3 className="text-base font-semibold text-[#142B4A] mt-2">
                   {selected.name}
                 </h3>
-                <p className="text-xs text-slate-300 mt-1">{selected.description}</p>
-                <div className="flex flex-wrap gap-1.5 mt-3">
+                <p className="text-xs text-[#172B4D] mt-1">{selected.description}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-3 text-[11px]">
+                  <span className="text-[#64748B]">Associated Target:</span>
+                  <span className="px-2 py-0.5 rounded bg-[#F0FDFA] text-[#0D9488] border border-[#99F6E4] font-semibold">
+                    {targetServiceObj?.name || targetService}
+                  </span>
+                  <span className="text-[#64748B] ml-2">Last Executed:</span>
+                  <span className="font-mono text-[#172B4D]">
+                    {selected.last_executed_at ? formatUtcTime(selected.last_executed_at) : "Never"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-2.5">
                   {(selected.incident_types || []).map((t) => (
                     <span
                       key={t}
-                      className="px-2 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/25 font-mono text-[11px]"
+                      className="px-2 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] font-mono text-[11px]"
                     >
                       {t}
                     </span>
@@ -131,25 +179,25 @@ export default function RunbookCenter({
                 <StepBlock
                   title="Preconditions"
                   icon={Shield}
-                  accent="text-amber-400"
+                  accent="text-[#D97706]"
                   items={selected.preconditions}
                 />
                 <StepBlock
                   title="Diagnostic Steps"
                   icon={Terminal}
-                  accent="text-sky-400"
+                  accent="text-[#2563EB]"
                   items={selected.diagnostic_steps}
                 />
                 <StepBlock
                   title="Remediation Steps"
                   icon={Play}
-                  accent="text-violet-400"
+                  accent="text-[#0D9488]"
                   items={selected.remediation_steps}
                 />
                 <StepBlock
                   title="Verification Checks"
                   icon={CheckCircle2}
-                  accent="text-emerald-400"
+                  accent="text-[#16A34A]"
                   items={selected.verification_checks}
                 />
               </div>
@@ -157,20 +205,20 @@ export default function RunbookCenter({
               <StepBlock
                 title="Rollback & Escalation Steps"
                 icon={RotateCcw}
-                accent="text-rose-400"
+                accent="text-[#DC2626]"
                 items={selected.rollback_steps}
               />
 
               {lastExecution && lastExecution.runbook?.runbook_id === selected.runbook_id && (
-                <div className="p-3.5 rounded-xl bg-[#070A12] border border-emerald-500/30 space-y-2">
-                  <div className="text-xs font-semibold text-emerald-400">
+                <div className="p-3.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] space-y-2">
+                  <div className="text-xs font-semibold text-[#16A34A]">
                     Execution Output ({lastExecution.service?.name})
                   </div>
                   <div className="space-y-1 font-mono text-[11px]">
                     {(lastExecution.logs || []).map((l, i) => (
-                      <div key={i} className="text-slate-300">
-                        <span className="text-violet-400">[{l.phase}]</span> {l.step} —{" "}
-                        <span className="text-emerald-400">{l.status}</span>
+                      <div key={i} className="text-[#172B4D]">
+                        <span className="text-[#2563EB] font-semibold">[{l.phase}]</span> {l.step} —{" "}
+                        <span className="text-[#16A34A] font-semibold">{l.status}</span>
                       </div>
                     ))}
                   </div>
@@ -186,14 +234,14 @@ export default function RunbookCenter({
 
 function StepBlock({ title, icon: Icon, accent, items }) {
   return (
-    <div className="p-3.5 rounded-xl bg-[#090C15] border border-[#192136]">
+    <div className="surface-subtle p-3.5">
       <div className="flex items-center gap-2 mb-2">
         <Icon className={`w-3.5 h-3.5 ${accent}`} />
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-[#142B4A]">
           {title}
         </h4>
       </div>
-      <ul className="space-y-1.5 text-xs text-slate-300 list-disc list-inside">
+      <ul className="space-y-1.5 text-xs text-[#172B4D] list-disc list-inside">
         {(items || []).map((item, idx) => (
           <li key={idx}>{item}</li>
         ))}

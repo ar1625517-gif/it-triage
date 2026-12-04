@@ -4,11 +4,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        obsidian: "#070910",
-        panel: "#0E121D",
-        panelBorder: "#1E263D",
-        accentPurple: "#8B5CF6",
-        accentBlue: "#3B82F6",
+        canvas: "#F4F7FB",
+        surface: "#FFFFFF",
+        navy: "#142B4A",
+        brandBlue: "#2563EB",
+        brandTeal: "#0D9488",
+        ink: "#172B4D",
+        muted: "#64748B",
+        line: "#E2E8F0",
       },
       fontFamily: {
         sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
