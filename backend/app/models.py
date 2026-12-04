@@ -457,6 +457,14 @@ class Runbook(db.Model):
     remediation_steps_json = db.Column(db.JSON, nullable=False, default=list)
     verification_checks_json = db.Column(db.JSON, nullable=False, default=list)
     rollback_steps_json = db.Column(db.JSON, nullable=False, default=list)
+    trigger_conditions_json = db.Column(db.JSON, nullable=False, default=list)
+    required_permissions_json = db.Column(db.JSON, nullable=False, default=list)
+    timeout_sec = db.Column(db.Integer, nullable=False, default=120)
+    failure_handling = db.Column(
+        db.Text,
+        nullable=False,
+        default="Halt remaining remediation steps on check failure, execute rollback steps, and escalate to On-Call SRE.",
+    )
     risk_level = db.Column(db.String(16), nullable=False, default="medium")
     estimated_duration_sec = db.Column(db.Integer, nullable=False, default=45)
     requires_approval_default = db.Column(db.Boolean, nullable=False, default=True)
@@ -472,17 +480,35 @@ class Runbook(db.Model):
         return round((self.success_count / total) * 100.0, 1)
 
     def to_dict(self) -> dict[str, Any]:
+        triggers = self.trigger_conditions_json or [
+            f"Incident classified as {t}" for t in (self.incident_types_json or [])
+        ]
+        perms = self.required_permissions_json or (
+            ["sre:execute", "admin:approve"]
+            if self.risk_level in {"high", "critical"}
+            else ["sre:execute"]
+        )
+        verif = self.verification_checks_json or []
+        rollbacks = self.rollback_steps_json or []
         return {
             "id": self.id,
             "runbook_id": self.runbook_id,
             "name": self.name,
             "description": self.description,
             "incident_types": self.incident_types_json or [],
+            "trigger_conditions": triggers,
             "preconditions": self.preconditions_json or [],
             "diagnostic_steps": self.diagnostic_steps_json or [],
             "remediation_steps": self.remediation_steps_json or [],
-            "verification_checks": self.verification_checks_json or [],
-            "rollback_steps": self.rollback_steps_json or [],
+            "execution_steps": list(self.diagnostic_steps_json or [])
+            + list(self.remediation_steps_json or []),
+            "verification_checks": verif,
+            "success_criteria": verif,
+            "rollback_steps": rollbacks,
+            "rollback_strategy": " -> ".join(rollbacks) if rollbacks else "Escalate to On-Call SRE",
+            "required_permissions": perms,
+            "timeout_sec": self.timeout_sec or 120,
+            "failure_handling": self.failure_handling,
             "risk_level": self.risk_level,
             "estimated_duration_sec": self.estimated_duration_sec,
             "requires_approval_default": self.requires_approval_default,
@@ -570,6 +596,8 @@ class IncidentMemory(db.Model):
     root_cause = db.Column(db.Text, nullable=False)
     supporting_evidence_json = db.Column(db.JSON, nullable=False, default=list)
     resolution_runbook_id = db.Column(db.String(32), nullable=False)
+    remediation_actions_json = db.Column(db.JSON, nullable=False, default=list)
+    approval_details_json = db.Column(db.JSON, nullable=False, default=dict)
     outcome = db.Column(db.String(16), nullable=False, default="success")
     effectiveness_score = db.Column(db.Float, nullable=False, default=0.9)
     recovery_duration_sec = db.Column(db.Float, nullable=True)
@@ -590,6 +618,8 @@ class IncidentMemory(db.Model):
             "root_cause": self.root_cause,
             "supporting_evidence": self.supporting_evidence_json or [],
             "resolution_runbook_id": self.resolution_runbook_id,
+            "remediation_actions": self.remediation_actions_json or [],
+            "approval_details": self.approval_details_json or {},
             "outcome": self.outcome,
             "effectiveness_score": round(self.effectiveness_score, 3),
             "recovery_duration_sec": self.recovery_duration_sec,

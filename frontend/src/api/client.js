@@ -115,6 +115,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ question, incident_id: incidentId }),
     }),
+  getAuthMe: () => request("/api/auth/me"),
+  loginOperator: (payload) =>
+    request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export function createSocketConnection() {

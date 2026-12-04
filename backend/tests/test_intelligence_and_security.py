@@ -195,3 +195,98 @@ def test_statistical_anomaly_detection_and_copilot_and_analytics(app, client):
     assert "mttr_seconds" in adata
     assert "successful_remediation_rate_pct" in adata
     assert adata["total_incidents"] >= 3
+
+
+def test_runbook_enriched_metadata_timeout_rollback_and_memory_audit(app, client):
+    from app.models import IncidentMemory, RemediationContract
+    from app.services.runbook_engine import approve_contract, execute_remediation_contract
+
+    rb_res = client.get("/api/runbooks")
+    assert rb_res.status_code == 200
+    runbooks = rb_res.get_json()["runbooks"]
+    assert len(runbooks) >= 8
+    first = runbooks[0]
+    for field in (
+        "trigger_conditions",
+        "execution_steps",
+        "required_permissions",
+        "timeout_sec",
+        "success_criteria",
+        "failure_handling",
+        "rollback_strategy",
+    ):
+        assert field in first
+        assert first[field]
+
+    # Create / pick an incident with a contract and simulate timeout during execution
+    client.post("/api/simulate/recover-all")
+    sim = client.post(
+        "/api/simulate/custom",
+        json={"service_slug": "payment-service", "failure_mode": "high_memory", "auto_pipeline": False},
+    )
+    assert sim.status_code == 201
+    inc_id = sim.get_json()["incident_id"]
+    inv = client.post(f"/api/incidents/{inc_id}/investigate")
+    assert inv.status_code == 200
+    prop = client.post(f"/api/incidents/{inc_id}/remediate")
+    assert prop.status_code == 201
+    contract_id = prop.get_json()["contract"]["id"]
+
+    contract_obj = db.session.get(RemediationContract, contract_id)
+    contract_obj.approval_status = "approved"
+    contract_obj.approved_by = "admin-tester"
+    db.session.commit()
+    timeout_res = execute_remediation_contract(contract_id, actor="admin-tester", simulate_timeout=True)
+    assert timeout_res["timed_out"] is True
+    assert timeout_res["contract"]["execution_status"] == "timed_out"
+    assert timeout_res["incident"]["status"] == "escalated"
+
+    mem = IncidentMemory.query.filter_by(incident_id=inc_id).order_by(IncidentMemory.id.desc()).first()
+    assert mem is not None
+    mem_dict = mem.to_dict()
+    assert mem_dict["approval_details"]["approved_by"] == "admin-tester"
+    assert len(mem_dict["remediation_actions"]) > 0
+
+
+def test_simulator_business_impact_and_expected_alerts(app, client):
+    preview = client.post(
+        "/api/simulate/impact-preview",
+        json={"service_slug": "postgres-primary", "failure_mode": "database_unavailability"},
+    )
+    assert preview.status_code == 200
+    body = preview.get_json()
+    assert body["isolated"] is True
+    assert body["business_impact"]["blast_radius_count"] >= 2
+    assert "sla_risk" in body["business_impact"]
+    assert "customer_impact" in body["business_impact"]
+    assert len(body["expected_alerts"]) >= 1
+
+
+def test_security_input_validation_sqli_cors_and_token_tampering(app, client):
+    # SQLi-like payload in search query must not 500 or leak DB structure
+    sqli_inc = client.get("/api/incidents?q=' OR 1=1; DROP TABLE incidents; --")
+    assert sqli_inc.status_code == 200
+    sqli_mem = client.get("/api/memory/search?q=' UNION SELECT 1,2,3 --")
+    assert sqli_mem.status_code == 200
+
+    # Oversized / malformed alert input still safely parameterized or rejected with 400
+    bad_alert = client.post("/api/alerts", json={"service": "", "title": "<script>alert(1)</script>"})
+    assert bad_alert.status_code == 400
+
+    # CORS headers verified
+    health = client.get("/api/health", headers={"Origin": "http://127.0.0.1:5173"})
+    assert health.status_code == 200
+    assert health.headers.get("Access-Control-Allow-Origin") == "http://127.0.0.1:5173"
+
+    # Tampered token rejected when REQUIRE_AUTH=True
+    app.config["REQUIRE_AUTH"] = True
+    app.config["OPERATOR_PASSCODE"] = "secret-test-pass"
+    try:
+        tampered = client.post(
+            "/api/services/probe",
+            headers={"Authorization": "Bearer tampered.token.payload"},
+        )
+        assert tampered.status_code == 401
+    finally:
+        app.config["REQUIRE_AUTH"] = False
+        app.config["OPERATOR_PASSCODE"] = ""

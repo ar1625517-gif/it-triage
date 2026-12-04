@@ -9,9 +9,12 @@ import {
   ChevronRight,
   FileCheck2,
   History,
+  KeyRound,
+  LogOut,
   Radio,
   RefreshCw,
   Shield,
+  UserCheck,
   Wifi,
   WifiOff,
   X,
@@ -111,6 +114,16 @@ export default function App() {
   const [wsConnected, setWsConnected] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [operatorSession, setOperatorSession] = useState({
+    username: "sre-operator",
+    role: "sre",
+    authenticated: false,
+    require_auth: false,
+  });
+  const [loginUser, setLoginUser] = useState("sre-lead");
+  const [loginPasscode, setLoginPasscode] = useState("");
+  const [loginRole, setLoginRole] = useState("sre");
   const [loadError, setLoadError] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -134,6 +147,7 @@ export default function App() {
         intRes,
         anomRes,
         anaRes,
+        meRes,
       ] = await Promise.all([
         api.getOverview(),
         api.getIncidents(),
@@ -147,6 +161,7 @@ export default function App() {
         api.getIntegrationsStatus(),
         api.getTelemetryAnomalies().catch(() => null),
         api.getMemoryAnalytics().catch(() => null),
+        api.getAuthMe ? api.getAuthMe().catch(() => null) : Promise.resolve(null),
       ]);
       setLoadError(null);
       setOverview(ov);
@@ -162,6 +177,7 @@ export default function App() {
       setIntegrationsData(intRes);
       if (anomRes) setAnomaliesData(anomRes);
       if (anaRes) setAnalyticsData(anaRes);
+      if (meRes) setOperatorSession(meRes);
 
       setSelectedIncidentId((prev) => {
         if (prev) return prev;
@@ -385,6 +401,18 @@ export default function App() {
                   {pendingApprovalsCount} Approval Pending
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#F8FAFC] hover:bg-[#EFF6FF] text-[#142B4A] border border-[#E2E8F0] transition-colors"
+                title="Operator Session & RBAC Role"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-[#0D9488]" />
+                <span className="hidden md:inline font-mono text-[11px]">
+                  {operatorSession.username} ({operatorSession.role?.toUpperCase()})
+                </span>
+              </button>
 
               <button
                 type="button"
@@ -642,6 +670,139 @@ export default function App() {
         selectedIncident={selectedIncidentDetail}
         onAskCopilot={(q, incId) => api.askCopilot(q, incId)}
       />
+
+      {authModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 backdrop-blur-[1px] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Operator Session Sign In"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white border border-[#E2E8F0] shadow-xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#2563EB]" />
+                <h3 className="text-sm font-bold text-[#142B4A]">Operator Session & RBAC</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-[#F1F5F9] text-[#64748B]"
+                aria-label="Close session modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs text-[#64748B] bg-[#F8FAFC] p-3 rounded-xl border border-[#E2E8F0] space-y-1">
+              <div>
+                Active Identity:{" "}
+                <span className="font-mono font-semibold text-[#142B4A]">
+                  {operatorSession.username}
+                </span>
+              </div>
+              <div>
+                Assigned Role:{" "}
+                <span className="font-mono font-semibold text-[#2563EB]">
+                  {operatorSession.role}
+                </span>
+                {" · "}
+                Auth Enforcement:{" "}
+                <span className="font-mono">
+                  {operatorSession.require_auth ? "Strict Bearer Required" : "Dev Bypass / Optional Token"}
+                </span>
+              </div>
+            </div>
+
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const res = await api.loginOperator({
+                    username: loginUser,
+                    password: loginPasscode,
+                    role: loginRole,
+                  });
+                  window.sessionStorage?.setItem("it_triage_token", res.token);
+                  setOperatorSession((prev) => ({
+                    ...prev,
+                    username: res.username,
+                    role: res.role,
+                    authenticated: true,
+                  }));
+                  setAuthModalOpen(false);
+                  showToast(`Signed in as ${res.username} (${res.role})`, "success");
+                  refreshAll();
+                } catch (err) {
+                  showToast(err.message, "error");
+                }
+              }}
+            >
+              <div>
+                <label className="block text-xs font-medium text-[#142B4A] mb-1">
+                  Operator Username
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={loginUser}
+                  onChange={(e) => setLoginUser(e.target.value)}
+                  className="enterprise-input w-full px-3 py-2 text-xs"
+                  placeholder="sre-lead"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#142B4A] mb-1">
+                  Role
+                </label>
+                <select
+                  value={loginRole}
+                  onChange={(e) => setLoginRole(e.target.value)}
+                  className="enterprise-input w-full px-3 py-2 text-xs"
+                >
+                  <option value="sre">SRE Operator (Investigate, Execute)</option>
+                  <option value="admin">Admin (Approve High-Risk Contracts)</option>
+                  <option value="viewer">Viewer (Read-Only)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#142B4A] mb-1">
+                  Passcode (if configured via OPERATOR_PASSCODE)
+                </label>
+                <input
+                  type="password"
+                  value={loginPasscode}
+                  onChange={(e) => setLoginPasscode(e.target.value)}
+                  className="enterprise-input w-full px-3 py-2 text-xs"
+                  placeholder="Optional in local mode"
+                />
+              </div>
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.sessionStorage?.removeItem("it_triage_token");
+                    setAuthModalOpen(false);
+                    refreshAll();
+                    showToast("Cleared operator session token", "info");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2] border border-[#FECACA]"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                >
+                  Issue Session Token
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

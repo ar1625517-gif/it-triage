@@ -258,4 +258,58 @@ describe("IT Triage Frontend Dashboard", () => {
       expect(screen.getByText(/Probable root cause for INC-2026-003/i)).toBeInTheDocument();
     });
   });
+
+  it("opens Operator Session & RBAC modal and signs in cleanly", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url) => {
+        const u = String(url);
+        if (u.includes("/api/auth/login")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                token: "signed-test-token",
+                username: "sre-lead",
+                role: "admin",
+              }),
+          });
+        }
+        if (u.includes("/api/auth/me")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                username: "sre-operator",
+                role: "sre",
+                authenticated: false,
+                require_auth: false,
+              }),
+          });
+        }
+        if (u.includes("/api/dashboard/overview")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockOverview) });
+        }
+        if (u.includes("/api/services")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ services: mockOverview.services }) });
+        }
+        if (u.includes("/api/incidents")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ incidents: mockOverview.recent_incidents }) });
+        }
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ alerts: [], runbooks: mockRunbooks, contracts: [], memories: [], events: [], scenarios: [], failure_modes: [] }) });
+      })
+    );
+
+    render(<App />);
+    const sessionBtn = await screen.findByTitle("Operator Session & RBAC Role");
+    fireEvent.click(sessionBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText("Operator Session & RBAC")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Issue Session Token/i }));
+    await waitFor(() => {
+      expect(window.sessionStorage.getItem("it_triage_token")).toBe("signed-test-token");
+    });
+  });
 });

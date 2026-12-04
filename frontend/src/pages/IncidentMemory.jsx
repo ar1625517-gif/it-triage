@@ -182,9 +182,23 @@ export default function IncidentMemory({
                   <div className="text-xs text-[#172B4D]">
                     <span className="font-semibold text-[#64748B]">Root Cause:</span> {mem.root_cause}
                   </div>
-                  <div className="text-xs text-[#14532D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg p-2.5">
-                    <span className="font-semibold">Resolution Steps / Lesson:</span>{" "}
-                    {mem.lessons_learned}
+                  <div className="text-xs text-[#14532D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg p-2.5 space-y-1">
+                    <div>
+                      <span className="font-semibold">Resolution Steps / Lesson:</span>{" "}
+                      {mem.lessons_learned}
+                    </div>
+                    {mem.remediation_actions?.length > 0 && (
+                      <div className="text-[11px] text-[#172B4D]">
+                        <span className="font-semibold">Actions Executed:</span>{" "}
+                        {mem.remediation_actions.join(" → ")}
+                      </div>
+                    )}
+                    {mem.approval_details?.contract_code && (
+                      <div className="text-[11px] font-mono text-[#0D9488]">
+                        Contract: {mem.approval_details.contract_code} · Approved by{" "}
+                        {mem.approval_details.approved_by || "auto-policy"} ({mem.approval_details.approval_status})
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-[#64748B] font-mono">
                     <span>Related Service: {mem.service_slug}</span>

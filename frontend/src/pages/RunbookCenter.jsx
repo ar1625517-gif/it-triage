@@ -153,16 +153,30 @@ export default function RunbookCenter({
                   {selected.name}
                 </h3>
                 <p className="text-xs text-[#172B4D] mt-1">{selected.description}</p>
-                <div className="flex flex-wrap items-center gap-2 mt-3 text-[11px]">
+                <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px]">
                   <span className="text-[#64748B]">Associated Target:</span>
                   <span className="px-2 py-0.5 rounded bg-[#F0FDFA] text-[#0D9488] border border-[#99F6E4] font-semibold">
                     {targetServiceObj?.name || targetService}
                   </span>
-                  <span className="text-[#64748B] ml-2">Last Executed:</span>
+                  <span className="text-[#64748B]">Timeout:</span>
+                  <span className="font-mono font-semibold text-[#172B4D]">
+                    {selected.timeout_sec || 120}s
+                  </span>
+                  <span className="text-[#64748B]">Required Perms:</span>
+                  <span className="font-mono text-[#2563EB]">
+                    {(selected.required_permissions || ["sre:execute"]).join(", ")}
+                  </span>
+                  <span className="text-[#64748B]">Last Executed:</span>
                   <span className="font-mono text-[#172B4D]">
                     {selected.last_executed_at ? formatUtcTime(selected.last_executed_at) : "Never"}
                   </span>
                 </div>
+                {selected.failure_handling && (
+                  <p className="text-[11px] text-[#64748B] mt-2">
+                    <span className="font-semibold text-[#142B4A]">Failure Handling:</span>{" "}
+                    {selected.failure_handling}
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-1.5 mt-2.5">
                   {(selected.incident_types || []).map((t) => (
                     <span
@@ -176,6 +190,12 @@ export default function RunbookCenter({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <StepBlock
+                  title="Trigger Conditions"
+                  icon={Shield}
+                  accent="text-[#2563EB]"
+                  items={selected.trigger_conditions || selected.incident_types}
+                />
                 <StepBlock
                   title="Preconditions"
                   icon={Shield}
@@ -195,19 +215,18 @@ export default function RunbookCenter({
                   items={selected.remediation_steps}
                 />
                 <StepBlock
-                  title="Verification Checks"
+                  title="Success Criteria / Verification"
                   icon={CheckCircle2}
                   accent="text-[#16A34A]"
-                  items={selected.verification_checks}
+                  items={selected.success_criteria || selected.verification_checks}
+                />
+                <StepBlock
+                  title="Rollback Strategy"
+                  icon={RotateCcw}
+                  accent="text-[#DC2626]"
+                  items={selected.rollback_steps}
                 />
               </div>
-
-              <StepBlock
-                title="Rollback & Escalation Steps"
-                icon={RotateCcw}
-                accent="text-[#DC2626]"
-                items={selected.rollback_steps}
-              />
 
               {lastExecution && lastExecution.runbook?.runbook_id === selected.runbook_id && (
                 <div className="p-3.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] space-y-2">

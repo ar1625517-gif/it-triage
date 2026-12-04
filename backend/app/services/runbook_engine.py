@@ -260,12 +260,58 @@ PREDEFINED_RUNBOOKS: list[dict[str, Any]] = [
 ]
 
 
+def _enrich_runbook_defaults(item: dict[str, Any]) -> dict[str, Any]:
+    """Ensure explicit trigger_conditions, required_permissions, timeout_sec, and failure_handling."""
+    enriched = dict(item)
+    risk = enriched.get("risk_level", "medium")
+    inc_types = enriched.get("incident_types_json") or []
+    enriched.setdefault(
+        "trigger_conditions_json",
+        [f"Correlated alert/incident matching `{t}` with health degradation" for t in inc_types],
+    )
+    enriched.setdefault(
+        "required_permissions_json",
+        ["sre:execute", "admin:approve"] if risk in {"high", "critical"} else ["sre:execute"],
+    )
+    enriched.setdefault(
+        "timeout_sec",
+        max(60, int(enriched.get("estimated_duration_sec", 45)) * 3),
+    )
+    enriched.setdefault(
+        "failure_handling",
+        "Abort execution immediately on step error or timeout, run rollback steps, and escalate to On-Call SRE.",
+    )
+    return enriched
+
+
+def _validate_runbook_definition(runbook: Runbook) -> None:
+    """Validate runbook contract integrity before executing actions."""
+    if not runbook.remediation_steps_json:
+        raise ValueError(f"Runbook {runbook.runbook_id} has no remediation steps defined.")
+    if not runbook.verification_checks_json:
+        raise ValueError(f"Runbook {runbook.runbook_id} has no success criteria / verification checks.")
+    if not runbook.rollback_steps_json:
+        raise ValueError(f"Runbook {runbook.runbook_id} has no rollback strategy defined.")
+    if (runbook.timeout_sec or 0) <= 0:
+        raise ValueError(f"Runbook {runbook.runbook_id} timeout_sec must be greater than zero.")
+
+
 def seed_runbooks() -> None:
-    """Ensure all 8 predefined runbooks exist in the database."""
-    for item in PREDEFINED_RUNBOOKS:
+    """Ensure all 8 predefined runbooks exist in the database with enriched operational metadata."""
+    for raw_item in PREDEFINED_RUNBOOKS:
+        item = _enrich_runbook_defaults(raw_item)
         existing = Runbook.query.filter_by(runbook_id=item["runbook_id"]).first()
         if not existing:
             db.session.add(Runbook(**item))
+        else:
+            if not existing.trigger_conditions_json:
+                existing.trigger_conditions_json = item["trigger_conditions_json"]
+            if not existing.required_permissions_json:
+                existing.required_permissions_json = item["required_permissions_json"]
+            if not existing.timeout_sec:
+                existing.timeout_sec = item["timeout_sec"]
+            if not existing.failure_handling:
+                existing.failure_handling = item["failure_handling"]
     db.session.commit()
 
 
@@ -557,8 +603,9 @@ def execute_remediation_contract(
     contract_id: int,
     actor: str = "sentinel-agent",
     simulate_verification_failure: bool = False,
+    simulate_timeout: bool = False,
 ) -> dict[str, Any]:
-    """Execute an approved contract, verify resolution, and learn from the outcome."""
+    """Execute an approved contract with validation, timeout safety, verification, and learning."""
     contract = db.session.get(RemediationContract, contract_id)
     if not contract:
         raise ValueError(f"RemediationContract {contract_id} not found.")
@@ -568,6 +615,10 @@ def execute_remediation_contract(
         )
 
     runbook = contract.runbook
+    _validate_runbook_definition(runbook)
+    timeout_limit_sec = runbook.timeout_sec or 120
+    started_monotonic = time.monotonic()
+
     incident = contract.incident
     now = utcnow()
     contract.execution_status = "running"
@@ -591,9 +642,89 @@ def execute_remediation_contract(
     for step in runbook.diagnostic_steps_json or []:
         append_log("diagnostic", step, "ok")
 
-    # 2. Remediation steps
+    # 2. Remediation steps (with timeout guard)
+    timed_out = simulate_timeout
+    executed_actions: list[str] = []
     for step in runbook.remediation_steps_json or []:
+        if timed_out or (time.monotonic() - started_monotonic) > timeout_limit_sec:
+            timed_out = True
+            append_log(
+                "remediation",
+                f"Execution aborted after exceeding timeout_sec={timeout_limit_sec}s on step: {step}",
+                "timed_out",
+            )
+            break
         append_log("remediation", step, "ok")
+        executed_actions.append(step)
+
+    if timed_out:
+        for rb_step in runbook.rollback_steps_json or []:
+            append_log("rollback", rb_step, "executed")
+        contract.execution_logs_json = logs
+        contract.execution_status = "timed_out"
+        contract.completed_at = utcnow()
+        contract.verification_result_json = {
+            "verified": False,
+            "timed_out": True,
+            "timeout_sec": timeout_limit_sec,
+            "checks": [],
+            "checked_at": utcnow().isoformat() + "Z",
+        }
+        approval_info = {
+            "contract_code": contract.contract_code,
+            "approval_status": contract.approval_status,
+            "approved_by": contract.approved_by,
+            "risk_level": contract.risk_level,
+            "risk_score": contract.risk_score,
+        }
+        if incident:
+            incident.status = "escalated"
+            incident.escalated_to = "Principal SRE / On-Call DBRE"
+            incident.escalation_reason = (
+                f"Execution of {runbook.runbook_id} exceeded timeout ({timeout_limit_sec}s); rolled back safely."
+            )
+            timeline = list(incident.timeline_json or [])
+            timeline.append(
+                {
+                    "timestamp": utcnow().isoformat() + "Z",
+                    "stage": "timeout_escalation",
+                    "message": (
+                        f"Remediation {contract.contract_code} timed out at {timeout_limit_sec}s limit; "
+                        "executed rollback and escalated."
+                    ),
+                }
+            )
+            incident.timeline_json = timeline
+            incident.updated_at = utcnow()
+            learn_from_remediation(
+                incident=incident,
+                runbook=runbook,
+                succeeded=False,
+                lessons_learned=(
+                    f"Runbook {runbook.runbook_id} timed out ({timeout_limit_sec}s limit) on {incident.title}; "
+                    "rolled back cleanly and escalated."
+                ),
+                remediation_actions=executed_actions or list(runbook.remediation_steps_json or []),
+                approval_details=approval_info,
+            )
+        record_audit_event(
+            event_type="remediation_timed_out",
+            entity_type="contract",
+            entity_id=contract.contract_code,
+            actor=actor,
+            severity="error",
+            summary=f"Remediation {contract.contract_code} ({runbook.runbook_id}) timed out after {timeout_limit_sec}s and rolled back.",
+        )
+        db.session.commit()
+        emit_realtime("contract_updated", contract.to_dict())
+        if incident:
+            emit_realtime("incident_updated", incident.to_dict(include_details=True))
+        return {
+            "contract": contract.to_dict(),
+            "incident": incident.to_dict(include_details=True) if incident else None,
+            "verified": False,
+            "timed_out": True,
+        }
 
     wait_sec = current_app.config.get("VERIFICATION_WAIT_SECONDS", 0.0)
     if wait_sec > 0:
@@ -660,6 +791,14 @@ def execute_remediation_contract(
                     f"Runbook {runbook.runbook_id} resolved {incident.title} cleanly; "
                     "post-remediation probes confirmed healthy baseline."
                 ),
+                remediation_actions=executed_actions,
+                approval_details={
+                    "contract_code": contract.contract_code,
+                    "approval_status": contract.approval_status,
+                    "approved_by": contract.approved_by,
+                    "risk_level": contract.risk_level,
+                    "risk_score": contract.risk_score,
+                },
             )
 
         record_audit_event(
@@ -708,6 +847,14 @@ def execute_remediation_contract(
                     f"Runbook {runbook.runbook_id} failed post-execution verification on {incident.title}; "
                     "manual deep-dive escalation required."
                 ),
+                remediation_actions=executed_actions,
+                approval_details={
+                    "contract_code": contract.contract_code,
+                    "approval_status": contract.approval_status,
+                    "approved_by": contract.approved_by,
+                    "risk_level": contract.risk_level,
+                    "risk_score": contract.risk_score,
+                },
             )
 
         record_audit_event(
@@ -740,6 +887,7 @@ def run_standalone_runbook(
     runbook = Runbook.query.filter_by(runbook_id=runbook_code).first()
     if not runbook:
         raise ValueError(f"Runbook {runbook_code} not found.")
+    _validate_runbook_definition(runbook)
 
     svc = Service.query.filter_by(slug=service_slug).first() if service_slug else Service.query.first()
     logs = []

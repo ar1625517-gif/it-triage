@@ -116,6 +116,8 @@ def learn_from_remediation(
     runbook: Runbook,
     succeeded: bool,
     lessons_learned: str,
+    remediation_actions: list[str] | None = None,
+    approval_details: dict[str, Any] | None = None,
 ) -> IncidentMemory:
     """Persist new incident memory and update runbook historical effectiveness."""
     if succeeded:
@@ -147,6 +149,8 @@ def learn_from_remediation(
         root_cause=root_cause,
         supporting_evidence_json=incident.confirmed_evidence_json or [],
         resolution_runbook_id=runbook.runbook_id,
+        remediation_actions_json=remediation_actions or list(runbook.remediation_steps_json or []),
+        approval_details_json=approval_details or {},
         outcome=outcome,
         effectiveness_score=effectiveness,
         recovery_duration_sec=incident.mttr_seconds,

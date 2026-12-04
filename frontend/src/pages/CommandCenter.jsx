@@ -235,7 +235,7 @@ export default function CommandCenter({
                 {impactPreview.indirectly_affected_services?.length || 0}
               </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <div>
                 <div className="font-semibold text-[#172554] mb-1">Affected Services</div>
                 <div className="text-[#64748B]">
@@ -248,10 +248,24 @@ export default function CommandCenter({
                 </div>
               </div>
               <div>
-                <div className="font-semibold text-[#172554] mb-1">Expected API Failures</div>
+                <div className="font-semibold text-[#172554] mb-1">Business Impact</div>
+                <div className="text-[#DC2626] font-medium">
+                  {impactPreview.business_impact?.sla_risk || "Assessment unavailable"}
+                </div>
+                <div className="text-[#64748B] mt-0.5">
+                  {impactPreview.business_impact?.customer_impact || ""}
+                </div>
+              </div>
+              <div>
+                <div className="font-semibold text-[#172554] mb-1">Expected API Failures & Alerts</div>
                 <ul className="list-disc list-inside text-[#64748B] space-y-0.5">
-                  {(impactPreview.expected_api_failures || []).slice(0, 3).map((f, i) => (
+                  {(impactPreview.expected_api_failures || []).slice(0, 2).map((f, i) => (
                     <li key={i}>{f}</li>
+                  ))}
+                  {(impactPreview.expected_alerts || []).slice(0, 2).map((a, i) => (
+                    <li key={`al-${i}`} className="text-[#F59E0B] font-mono">
+                      [{a.severity}] {a.rule_name}
+                    </li>
                   ))}
                 </ul>
               </div>

@@ -231,6 +231,42 @@ def preview_failure_impact(service_slug: str, failure_mode: str) -> dict[str, An
     indirectly_affected = [all_services[i].to_dict() for i in indirect_ids if i in all_services]
     total_impacted = 1 + len(directly_affected) + len(indirectly_affected)
 
+    impacted_tiers = {svc.tier} | {d["tier"] for d in directly_affected} | {d["tier"] for d in indirectly_affected}
+    if "api-gateway" in {svc.slug} | {d["slug"] for d in directly_affected + indirectly_affected} or total_impacted >= 4:
+        customer_impact = "High — End-user checkout and API ingress experience degraded or failing"
+        sla_risk = "P1 SLA Breach Risk (<99.0% effective availability)"
+    elif total_impacted >= 2 or mode_spec["severity"] == "P1":
+        customer_impact = "Moderate — Sub-system workflows degraded; partial request retries expected"
+        sla_risk = "Elevated Latency / Error Budget Burn"
+    else:
+        customer_impact = "Low — Isolated to single component; redundant paths mitigate customer impact"
+        sla_risk = "Minimal SLA Exposure"
+
+    business_impact = {
+        "blast_radius_count": total_impacted,
+        "impacted_tiers": sorted(impacted_tiers),
+        "customer_impact": customer_impact,
+        "sla_risk": sla_risk,
+        "estimated_availability_drop_pct": round(min(99.5, total_impacted * (11.5 if mode_spec["severity"] == "P1" else 4.2)), 1),
+    }
+
+    expected_alerts = [
+        {
+            "service_slug": svc.slug,
+            "alert_type": mode_spec["alert_type"],
+            "severity": mode_spec["severity"],
+            "rule_name": f"Target::{svc.slug}::{mode_spec['alert_type']}",
+        }
+    ] + [
+        {
+            "service_slug": d["slug"],
+            "alert_type": "downstream_dependency_degraded",
+            "severity": "P2" if mode_spec["severity"] == "P1" else "P3",
+            "rule_name": f"Cascade::{d['slug']}<-{svc.slug}",
+        }
+        for d in directly_affected
+    ]
+
     expected_api_failures = [
         f"{d['name']}: HTTP 502/503 upstream timeout calling {svc.name}"
         for d in directly_affected
@@ -253,6 +289,8 @@ def preview_failure_impact(service_slug: str, failure_mode: str) -> dict[str, An
         "indirectly_affected_services": indirectly_affected,
         "dependency_propagation": propagation,
         "expected_api_failures": expected_api_failures,
+        "expected_alerts": expected_alerts,
+        "business_impact": business_impact,
         "potential_incidents": [
             {
                 "title": f"Simulated {mode_spec['label']} on {svc.name}",

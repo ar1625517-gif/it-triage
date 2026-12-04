@@ -6,6 +6,7 @@ from flask import Blueprint, jsonify, request
 
 from ..extensions import db
 from ..models import LogEntry, MetricSample, Service
+from ..services.security import require_role
 from ..services.telemetry import build_topology_graph, probe_all_services
 
 services_bp = Blueprint("services", __name__, url_prefix="/api/services")
@@ -18,6 +19,7 @@ def list_services():
 
 
 @services_bp.post("/probe")
+@require_role("admin", "sre")
 def probe_services_now():
     """Actively probe all 7 registered services right now and return live states."""
     probed = probe_all_services(force=True, auto_alert=True)
