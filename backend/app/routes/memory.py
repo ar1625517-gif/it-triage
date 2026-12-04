@@ -1,10 +1,11 @@
-"""Historical Incident Memory, semantic RAG search, and immutable audit trail."""
+"""Historical Incident Memory, semantic RAG search, analytics, and audit trail."""
 
 from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
 
 from ..models import AuditEvent, IncidentMemory
+from ..services.analytics import compute_operational_analytics
 from ..services.rag_memory import retrieve_similar_incidents
 
 memory_bp = Blueprint("memory", __name__, url_prefix="/api")
@@ -24,6 +25,11 @@ def search_memories():
         return jsonify({"results": [m.to_dict() for m in memories]})
     results = retrieve_similar_incidents(q, top_k=5)
     return jsonify({"results": results})
+
+
+@memory_bp.get("/memory/analytics")
+def get_memory_analytics():
+    return jsonify(compute_operational_analytics())
 
 
 @memory_bp.get("/audit")

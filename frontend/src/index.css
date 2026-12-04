@@ -5,8 +5,8 @@
 @layer base {
   body {
     font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: #f4f7fb;
-    color: #172b4d;
+    background-color: #f5f8ff;
+    color: #1e293b;
   }
 
   .tabular-nums {
@@ -16,7 +16,7 @@
 
 @layer utilities {
   .enterprise-card {
-    @apply bg-white border border-[#E2E8F0] rounded-xl shadow-[0_1px_3px_rgba(20,43,74,0.06)];
+    @apply bg-white border border-[#E2E8F0] rounded-xl shadow-[0_1px_3px_rgba(23,37,84,0.06)];
   }
 
   .surface-subtle {
@@ -24,7 +24,7 @@
   }
 
   .enterprise-input {
-    @apply bg-white border border-[#E2E8F0] text-[#172B4D] placeholder:text-[#64748B] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] transition-colors;
+    @apply bg-white border border-[#E2E8F0] text-[#1E293B] placeholder:text-[#64748B] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] transition-colors;
   }
 }
 
@@ -34,7 +34,7 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #f4f7fb;
+  background: #f5f8ff;
 }
 
 ::-webkit-scrollbar-thumb {

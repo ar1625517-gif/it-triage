@@ -23,6 +23,7 @@ import { StatusBadge, fmtMetric, formatUtcTime } from "../components/Badges";
 
 export default function MonitoringIntegrations({
   integrationsData,
+  anomaliesData,
   services,
   onRefreshIntegrations,
   onProbeServices,
@@ -221,6 +222,53 @@ export default function MonitoringIntegrations({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Statistical Anomaly & Threshold Detection */}
+      <div className="enterprise-card p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-[#172554]">
+              Statistical Anomaly &amp; Threshold Detection ({anomaliesData?.anomaly_count ?? 0} Active)
+            </h3>
+            <p className="text-xs text-[#64748B]">
+              {anomaliesData?.note || "Compares current service telemetry against rolling historical mean & standard deviation."}
+            </p>
+          </div>
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]">
+            Prometheus Live: {anomaliesData?.prometheus_live ? "YES" : "NO (Local Probe History)"}
+          </span>
+        </div>
+
+        {(anomaliesData?.anomalies || []).length === 0 ? (
+          <div className="surface-subtle p-4 text-xs text-[#16A34A] font-medium">
+            All monitored metrics are within historical baseline (z-score &lt; 2.0) and static thresholds.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {(anomaliesData?.anomalies || []).map((a, idx) => (
+              <div key={idx} className="surface-subtle p-3.5 text-xs space-y-1.5 border-l-4 border-l-[#F59E0B]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#172554]">
+                    {a.service_name} · {a.label}
+                  </span>
+                  <span className="px-2 py-0.5 rounded font-mono text-[10px] font-semibold bg-[#FFFBEB] text-[#F59E0B] border border-[#FDE68A]">
+                    {a.detection_kind} ({a.anomaly_severity})
+                  </span>
+                </div>
+                <div className="font-mono text-[#1E293B] tabular-nums">
+                  Current: {a.current_value} · Baseline: {a.historical_baseline?.mean} ± {a.historical_baseline?.std_dev} · z={a.z_score} · Δ={a.rate_of_change_pct}%
+                </div>
+                <div className="text-[11px] text-[#0D9488] font-medium">
+                  Next: {a.recommended_investigation}
+                </div>
+                <div className="text-[10px] font-mono text-[#64748B]">
+                  Source: {a.monitoring_source} · {formatUtcTime(a.detection_timestamp)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Full Service Registry Table */}

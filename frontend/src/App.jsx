@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   BookOpen,
+  Bot,
   BrainCircuit,
   CheckCircle2,
   ChevronRight,
@@ -16,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { api, createSocketConnection } from "./api/client";
+import CopilotDrawer from "./components/CopilotDrawer";
 import CommandCenter from "./pages/CommandCenter";
 import IncidentIntelligence from "./pages/IncidentIntelligence";
 import RootCauseExplorer from "./pages/RootCauseExplorer";
@@ -32,7 +34,7 @@ const NAV_GROUPS = [
         id: "command",
         label: "Command Center",
         icon: Activity,
-        subtitle: "Operational overview, service availability & real-time host telemetry",
+        subtitle: "Operational overview, failure impact simulator & real-time host telemetry",
       },
       {
         id: "incidents",
@@ -44,7 +46,7 @@ const NAV_GROUPS = [
         id: "rca",
         label: "Root Cause Explorer",
         icon: BrainCircuit,
-        subtitle: "Service dependency topology & multi-signal root-cause analysis",
+        subtitle: "Service dependency topology & evidence-based RCA 2.0",
       },
     ],
   },
@@ -72,13 +74,13 @@ const NAV_GROUPS = [
         id: "memory",
         label: "Incident Memory",
         icon: History,
-        subtitle: "Searchable historical incident knowledge base & audit trail",
+        subtitle: "RAG incident knowledge base, MTTD/MTTR analytics & audit trail",
       },
       {
         id: "integrations",
         label: "Monitoring & Registry",
         icon: Radio,
-        subtitle: "Service registry, Prometheus & Alertmanager connectivity",
+        subtitle: "Service registry, statistical anomaly detection & Prometheus/Alertmanager",
       },
     ],
   },
@@ -95,9 +97,12 @@ export default function App() {
   const [runbooks, setRunbooks] = useState([]);
   const [contracts, setContracts] = useState([]);
   const [memories, setMemories] = useState([]);
+  const [analyticsData, setAnalyticsData] = useState(null);
   const [auditEvents, setAuditEvents] = useState([]);
   const [scenarios, setScenarios] = useState([]);
+  const [failureModes, setFailureModes] = useState([]);
   const [integrationsData, setIntegrationsData] = useState(null);
+  const [anomaliesData, setAnomaliesData] = useState(null);
 
   const [selectedIncidentId, setSelectedIncidentId] = useState(null);
   const [selectedIncidentDetail, setSelectedIncidentDetail] = useState(null);
@@ -105,6 +110,7 @@ export default function App() {
 
   const [wsConnected, setWsConnected] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -126,6 +132,8 @@ export default function App() {
         audRes,
         scRes,
         intRes,
+        anomRes,
+        anaRes,
       ] = await Promise.all([
         api.getOverview(),
         api.getIncidents(),
@@ -137,6 +145,8 @@ export default function App() {
         api.getAuditEvents(),
         api.getScenarios(),
         api.getIntegrationsStatus(),
+        api.getTelemetryAnomalies().catch(() => null),
+        api.getMemoryAnalytics().catch(() => null),
       ]);
       setLoadError(null);
       setOverview(ov);
@@ -148,7 +158,10 @@ export default function App() {
       setMemories(memRes.memories || []);
       setAuditEvents(audRes.events || []);
       setScenarios(scRes.scenarios || []);
+      setFailureModes(scRes.failure_modes || []);
       setIntegrationsData(intRes);
+      if (anomRes) setAnomaliesData(anomRes);
+      if (anaRes) setAnalyticsData(anaRes);
 
       setSelectedIncidentId((prev) => {
         if (prev) return prev;
@@ -240,16 +253,16 @@ export default function App() {
   const currentNav = ALL_NAV_ITEMS.find((i) => i.id === activePage) || ALL_NAV_ITEMS[0];
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] text-[#172B4D] flex flex-col lg:flex-row">
-      {/* Enterprise White Sidebar Navigation */}
+    <div className="min-h-screen bg-[#F5F8FF] text-[#1E293B] flex flex-col lg:flex-row">
+      {/* Enterprise White Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#E2E8F0] bg-white">
         <div className="h-16 px-5 flex items-center gap-3 border-b border-[#E2E8F0]">
-          <div className="w-9 h-9 rounded-xl bg-[#142B4A] flex items-center justify-center shadow-sm">
+          <div className="w-9 h-9 rounded-xl bg-[#172554] flex items-center justify-center shadow-sm">
             <Shield className="w-4.5 h-4.5 text-white" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold tracking-tight text-[#142B4A]">IT Triage</h1>
+              <h1 className="text-sm font-bold tracking-tight text-[#172554]">IT Triage</h1>
               <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]">
                 2026
               </span>
@@ -275,8 +288,8 @@ export default function App() {
                       onClick={() => setActivePage(item.id)}
                       className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
                         active
-                          ? "bg-[#EFF6FF] text-[#142B4A] font-semibold border border-[#BFDBFE]"
-                          : "text-[#64748B] hover:text-[#142B4A] hover:bg-[#F8FAFC] border border-transparent"
+                          ? "bg-[#EFF6FF] text-[#172554] font-semibold border border-[#BFDBFE]"
+                          : "text-[#64748B] hover:text-[#172554] hover:bg-[#F8FAFC] border border-transparent"
                       }`}
                     >
                       <span className="flex items-center gap-2.5 truncate">
@@ -288,7 +301,7 @@ export default function App() {
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.id === "approvals" && pendingApprovalsCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] tabular-nums">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FFFBEB] text-[#F59E0B] border border-[#FDE68A] tabular-nums">
                           {pendingApprovalsCount}
                         </span>
                       )}
@@ -305,19 +318,18 @@ export default function App() {
           ))}
         </nav>
 
-        {/* Sidebar Fleet & Connectivity Footer */}
         <div className="p-3 border-t border-[#E2E8F0] bg-[#FAFCFF]">
           <div className="p-3 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-[#64748B] font-medium">Service Availability</span>
-              <span className="font-mono font-semibold text-[#142B4A] tabular-nums">
+              <span className="font-mono font-semibold text-[#172554] tabular-nums">
                 {healthyServices}/{totalServices} Healthy
               </span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all ${
-                  healthyServices === totalServices ? "bg-[#16A34A]" : "bg-[#D97706]"
+                  healthyServices === totalServices ? "bg-[#16A34A]" : "bg-[#F59E0B]"
                 }`}
                 style={{
                   width: `${totalServices ? (healthyServices / totalServices) * 100 : 0}%`,
@@ -341,19 +353,18 @@ export default function App() {
 
       {/* Main Content Workspace */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        {/* Top Context Header */}
         <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-sm">
           <div className="max-w-[1560px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="lg:hidden w-8 h-8 rounded-lg bg-[#142B4A] flex items-center justify-center">
+              <div className="lg:hidden w-8 h-8 rounded-lg bg-[#172554] flex items-center justify-center">
                 <Shield className="w-4 h-4 text-white" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-xs text-[#64748B]">
-                  <span className="lg:hidden font-bold text-[#142B4A]">IT Triage</span>
+                  <span className="lg:hidden font-bold text-[#172554]">IT Triage</span>
                   <span className="hidden lg:inline font-medium text-[#64748B]">IT Triage</span>
                   <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8]" />
-                  <span className="font-semibold text-[#142B4A] truncate">
+                  <span className="font-semibold text-[#172554] truncate">
                     {currentNav.label}
                   </span>
                 </div>
@@ -368,7 +379,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActivePage("approvals")}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] hover:bg-[#FEF3C7] transition-colors"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-[#FFFBEB] text-[#F59E0B] border border-[#FDE68A] hover:bg-[#FEF3C7] transition-colors"
                 >
                   <FileCheck2 className="w-3.5 h-3.5" />
                   {pendingApprovalsCount} Approval Pending
@@ -377,30 +388,27 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => setCopilotOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-xs transition-colors"
+              >
+                <Bot className="w-3.5 h-3.5" />
+                <span>AI Copilot</span>
+              </button>
+
+              <button
+                type="button"
                 disabled={busyAction}
                 onClick={() =>
                   runAction(() => api.probeServices(), "Probed all 7 monitored services")
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#142B4A] border border-[#E2E8F0] shadow-xs disabled:opacity-50 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#172554] border border-[#E2E8F0] disabled:opacity-50 transition-colors"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-[#2563EB] ${busyAction ? "animate-spin" : ""}`} />
                 <span className="hidden sm:inline">Probe Fleet</span>
               </button>
-
-              <span
-                className={`lg:hidden inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border font-medium ${
-                  wsConnected
-                    ? "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]"
-                    : "bg-[#F1F5F9] text-[#64748B] border-[#CBD5E1]"
-                }`}
-              >
-                {wsConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-                {wsConnected ? "Live" : "Sync"}
-              </span>
             </div>
           </div>
 
-          {/* Mobile/Tablet Horizontal Navigation */}
           <nav className="lg:hidden px-4 flex items-center gap-1.5 overflow-x-auto pb-2.5 border-t border-[#E2E8F0] pt-2 bg-white">
             {ALL_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -412,8 +420,8 @@ export default function App() {
                   onClick={() => setActivePage(item.id)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                     active
-                      ? "bg-[#EFF6FF] text-[#142B4A] font-semibold border border-[#BFDBFE]"
-                      : "text-[#64748B] hover:text-[#142B4A] hover:bg-[#F8FAFC]"
+                      ? "bg-[#EFF6FF] text-[#172554] font-semibold border border-[#BFDBFE]"
+                      : "text-[#64748B] hover:text-[#172554] hover:bg-[#F8FAFC]"
                   }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${active ? "text-[#2563EB]" : "text-[#64748B]"}`} />
@@ -424,7 +432,6 @@ export default function App() {
           </nav>
         </header>
 
-        {/* Error State Banner if Backend Offline */}
         {loadError && !overview && (
           <div className="max-w-[1560px] w-full mx-auto px-4 sm:px-6 pt-4">
             <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-xs flex items-center justify-between">
@@ -432,7 +439,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={refreshAll}
-                className="px-3 py-1 rounded-md bg-white border border-[#FECACA] font-semibold hover:bg-[#FEF2F2]"
+                className="px-3 py-1 rounded-md bg-white border border-[#FECACA] font-semibold"
               >
                 Retry
               </button>
@@ -440,14 +447,13 @@ export default function App() {
           </div>
         )}
 
-        {/* Toast Notification */}
         {toast && (
           <div className="fixed bottom-5 right-5 z-50 max-w-sm">
             <div
               className={`px-4 py-3 rounded-xl text-xs font-medium border shadow-lg flex items-center gap-2.5 bg-white ${
                 toast.type === "error"
                   ? "border-[#FECACA] text-[#DC2626]"
-                  : "border-[#BFDBFE] text-[#142B4A]"
+                  : "border-[#BFDBFE] text-[#172554]"
               }`}
             >
               {toast.type === "error" ? (
@@ -459,7 +465,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                className="text-[#64748B] hover:text-[#142B4A]"
+                className="text-[#64748B] hover:text-[#172554]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -467,13 +473,23 @@ export default function App() {
           </div>
         )}
 
-        {/* Active Page Content */}
         <main className="flex-1 max-w-[1560px] w-full mx-auto px-4 sm:px-6 py-6">
           {activePage === "command" && (
             <CommandCenter
               overview={overview}
               scenarios={scenarios}
+              failureModes={failureModes}
               busyAction={busyAction}
+              onPreviewImpact={(serviceSlug, failureMode) =>
+                api.previewFailureImpact(serviceSlug, failureMode)
+              }
+              onTriggerCustomSim={async (serviceSlug, failureMode, autoPipeline) => {
+                const res = await runAction(
+                  () => api.triggerCustomSimulation(serviceSlug, failureMode, autoPipeline),
+                  `Simulated ${failureMode} on ${serviceSlug}`
+                );
+                if (res?.incident_id) setSelectedIncidentId(res.incident_id);
+              }}
               onTriggerScenario={async (scenario, autoPipeline) => {
                 const res = await runAction(
                   () => api.triggerScenario(scenario, autoPipeline),
@@ -481,6 +497,9 @@ export default function App() {
                 );
                 if (res?.incident_id) setSelectedIncidentId(res.incident_id);
               }}
+              onResetSimulation={() =>
+                runAction(() => api.resetSimulation(), "Simulated faults reset cleanly")
+              }
               onRecoverAll={() =>
                 runAction(() => api.recoverAll(), "All services restored to healthy baseline")
               }
@@ -534,6 +553,7 @@ export default function App() {
               topology={topology}
               busyAction={busyAction}
               onSelectIncident={setSelectedIncidentId}
+              onOpenCopilot={() => setCopilotOpen(true)}
               onInvestigate={(id) =>
                 runAction(() => api.investigateIncident(id), "Root-cause investigation updated")
               }
@@ -583,6 +603,7 @@ export default function App() {
           {activePage === "memory" && (
             <IncidentMemory
               memories={memories}
+              analytics={analyticsData}
               runbooks={runbooks}
               auditEvents={auditEvents}
               onSearchMemory={(q) => api.searchMemories(q)}
@@ -592,6 +613,7 @@ export default function App() {
           {activePage === "integrations" && (
             <MonitoringIntegrations
               integrationsData={integrationsData}
+              anomaliesData={anomaliesData}
               services={services}
               busyAction={busyAction}
               onRefreshIntegrations={() =>
@@ -613,6 +635,13 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <CopilotDrawer
+        isOpen={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        selectedIncident={selectedIncidentDetail}
+        onAskCopilot={(q, incId) => api.askCopilot(q, incId)}
+      />
     </div>
   );
 }

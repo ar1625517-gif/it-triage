@@ -1,4 +1,4 @@
-"""SQLAlchemy domain models for SENTINEL-X."""
+"""SQLAlchemy domain models for IT Triage."""
 
 from __future__ import annotations
 
@@ -82,6 +82,7 @@ class Service(db.Model):
             "request_rps": round(self.request_rps, 1) if self.request_rps is not None else None,
             "metric_source": self.metric_source,
             "active_failure_mode": self.active_failure_mode,
+            "is_simulated_fault": bool(self.active_failure_mode),
             "dependencies": [
                 d.target_service.slug for d in self.outgoing_dependencies if d.target_service
             ],
@@ -232,6 +233,7 @@ class Alert(db.Model):
     alert_type = db.Column(db.String(64), nullable=False, default="service_unavailable")
     status = db.Column(db.String(32), nullable=False, default="firing", index=True)
     duplicate_count = db.Column(db.Integer, nullable=False, default=1)
+    is_simulated = db.Column(db.Boolean, nullable=False, default=False)
     acknowledged_by = db.Column(db.String(64), nullable=True)
     acknowledged_at = db.Column(db.DateTime, nullable=True)
     incident_id = db.Column(
@@ -258,6 +260,7 @@ class Alert(db.Model):
             "alert_type": self.alert_type,
             "status": self.status,
             "duplicate_count": self.duplicate_count,
+            "is_simulated": self.is_simulated,
             "acknowledged_by": self.acknowledged_by,
             "acknowledged_at": (
                 self.acknowledged_at.isoformat() + "Z" if self.acknowledged_at else None
@@ -279,23 +282,29 @@ class Incident(db.Model):
     description = db.Column(db.Text, nullable=True)
     severity = db.Column(db.String(8), nullable=False, default="P2", index=True)
     status = db.Column(db.String(32), nullable=False, default="open", index=True)
+    is_simulated = db.Column(db.Boolean, nullable=False, default=False)
 
     primary_service_id = db.Column(
         db.Integer, db.ForeignKey("services.id", ondelete="SET NULL"), nullable=True
     )
     affected_services_json = db.Column(db.JSON, nullable=False, default=list)
+    correlation_explanation = db.Column(db.Text, nullable=True)
 
     root_cause_summary = db.Column(db.Text, nullable=True)
     confidence_score = db.Column(db.Float, nullable=True)
     confirmed_evidence_json = db.Column(db.JSON, nullable=False, default=list)
     probable_cause_json = db.Column(db.JSON, nullable=False, default=dict)
+    root_cause_candidates_json = db.Column(db.JSON, nullable=False, default=list)
     contributing_factors_json = db.Column(db.JSON, nullable=False, default=list)
     alternative_hypotheses_json = db.Column(db.JSON, nullable=False, default=list)
+    unknown_evidence_json = db.Column(db.JSON, nullable=False, default=list)
+    recommended_steps_json = db.Column(db.JSON, nullable=False, default=list)
     investigation_explanation = db.Column(db.Text, nullable=True)
     investigation_engine_mode = db.Column(db.String(32), nullable=True)
     timeline_json = db.Column(db.JSON, nullable=False, default=list)
 
     mttr_seconds = db.Column(db.Float, nullable=True)
+    detected_at = db.Column(db.DateTime, nullable=True)
     escalated_to = db.Column(db.String(120), nullable=True)
     escalation_reason = db.Column(db.Text, nullable=True)
 
@@ -309,12 +318,16 @@ class Incident(db.Model):
 
     def _compute_lifecycle(self) -> dict[str, str]:
         latest_contract = self.contracts[-1] if self.contracts else None
-        rca_status = (
-            "verified"
-            if (self.probable_cause_json or {}).get("verification_status")
-            == "verified_by_remediation"
-            else ("identified" if self.root_cause_summary else "pending")
-        )
+        prob_status = (self.probable_cause_json or {}).get("verification_status")
+        if prob_status == "verified_by_remediation":
+            rca_status = "verified"
+        elif prob_status == "inconclusive":
+            rca_status = "inconclusive"
+        elif self.root_cause_summary:
+            rca_status = "identified"
+        else:
+            rca_status = "pending"
+
         rem_status = "none"
         ver_status = "pending"
         if latest_contract:
@@ -350,9 +363,7 @@ class Incident(db.Model):
             "escalated": "ESCALATED",
         }
         stage = stage_map.get(self.status, self.status.upper())
-        if self.status == "open" and self.root_cause_summary:
-            stage = "ROOT CAUSE IDENTIFIED"
-        if self.status == "investigating" and self.root_cause_summary:
+        if self.status in {"open", "investigating"} and self.root_cause_summary:
             stage = "ROOT CAUSE IDENTIFIED"
         if latest_contract:
             if latest_contract.approval_status == "rejected":
@@ -384,11 +395,13 @@ class Incident(db.Model):
             or (self.alerts[0].description if self.alerts else self.title),
             "severity": self.severity,
             "status": self.status,
+            "is_simulated": self.is_simulated,
             **lifecycle,
             "primary_service_id": self.primary_service_id,
             "primary_service_slug": self.primary_service.slug if self.primary_service else None,
             "primary_service_name": self.primary_service.name if self.primary_service else None,
             "affected_services": self.affected_services_json or [],
+            "correlation_explanation": self.correlation_explanation,
             "alert_references": [
                 {
                     "id": a.id,
@@ -406,7 +419,7 @@ class Incident(db.Model):
             "escalated_to": self.escalated_to,
             "escalation_reason": self.escalation_reason,
             "alert_count": len(self.alerts),
-            "detection_time": self.created_at.isoformat() + "Z",
+            "detection_time": (self.detected_at or self.created_at).isoformat() + "Z",
             "created_at": self.created_at.isoformat() + "Z",
             "updated_at": self.updated_at.isoformat() + "Z",
             "resolution_time": (self.resolved_at.isoformat() + "Z") if self.resolved_at else None,
@@ -417,8 +430,11 @@ class Incident(db.Model):
                 {
                     "confirmed_evidence": self.confirmed_evidence_json or [],
                     "probable_cause": self.probable_cause_json or {},
+                    "root_cause_candidates": self.root_cause_candidates_json or [],
                     "contributing_factors": self.contributing_factors_json or [],
                     "alternative_hypotheses": self.alternative_hypotheses_json or [],
+                    "unknown_evidence": self.unknown_evidence_json or [],
+                    "recommended_steps": self.recommended_steps_json or [],
                     "investigation_explanation": self.investigation_explanation,
                     "timeline": self.timeline_json or [],
                     "alerts": [a.to_dict() for a in self.alerts],
@@ -549,12 +565,16 @@ class IncidentMemory(db.Model):
     incident_code = db.Column(db.String(32), nullable=False)
     title = db.Column(db.String(240), nullable=False)
     service_slug = db.Column(db.String(64), nullable=False, index=True)
+    affected_services_json = db.Column(db.JSON, nullable=False, default=list)
     symptom_signature = db.Column(db.Text, nullable=False)
     root_cause = db.Column(db.Text, nullable=False)
+    supporting_evidence_json = db.Column(db.JSON, nullable=False, default=list)
     resolution_runbook_id = db.Column(db.String(32), nullable=False)
     outcome = db.Column(db.String(16), nullable=False, default="success")
     effectiveness_score = db.Column(db.Float, nullable=False, default=0.9)
+    recovery_duration_sec = db.Column(db.Float, nullable=True)
     lessons_learned = db.Column(db.Text, nullable=False)
+    is_simulated = db.Column(db.Boolean, nullable=False, default=False)
     embedding_json = db.Column(db.JSON, nullable=False, default=list)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
@@ -565,12 +585,16 @@ class IncidentMemory(db.Model):
             "incident_code": self.incident_code,
             "title": self.title,
             "service_slug": self.service_slug,
+            "affected_services": self.affected_services_json or [self.service_slug],
             "symptom_signature": self.symptom_signature,
             "root_cause": self.root_cause,
+            "supporting_evidence": self.supporting_evidence_json or [],
             "resolution_runbook_id": self.resolution_runbook_id,
             "outcome": self.outcome,
             "effectiveness_score": round(self.effectiveness_score, 3),
+            "recovery_duration_sec": self.recovery_duration_sec,
             "lessons_learned": self.lessons_learned,
+            "is_simulated": self.is_simulated,
             "created_at": self.created_at.isoformat() + "Z",
         }
 
@@ -582,7 +606,7 @@ class AuditEvent(db.Model):
     event_type = db.Column(db.String(64), nullable=False, index=True)
     entity_type = db.Column(db.String(32), nullable=False)
     entity_id = db.Column(db.String(64), nullable=False)
-    actor = db.Column(db.String(64), nullable=False, default="sentinel-agent")
+    actor = db.Column(db.String(64), nullable=False, default="it-triage-agent")
     severity = db.Column(db.String(16), nullable=False, default="info")
     summary = db.Column(db.Text, nullable=False)
     details_json = db.Column(db.JSON, nullable=False, default=dict)

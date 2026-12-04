@@ -1,4 +1,4 @@
-"""SENTINEL-X Flask application factory."""
+"""IT Triage Flask application factory."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .config import Config
 from .extensions import cors, db, migrate, socketio
+from .routes.auth import auth_bp
+from .routes.copilot import copilot_bp
 from .routes.dashboard import dashboard_bp
 from .routes.incidents import incidents_bp
 from .routes.integrations import integrations_bp
@@ -24,7 +26,7 @@ from .services.telemetry import start_background_ticker
 
 
 def create_app(config_object: type[Config] | None = None, seed: bool = True) -> Flask:
-    """Create and configure the SENTINEL-X Flask + SocketIO application."""
+    """Create and configure the IT Triage Flask + SocketIO application."""
     app = Flask(__name__)
     app.config.from_object(config_object or Config)
 
@@ -33,10 +35,13 @@ def create_app(config_object: type[Config] | None = None, seed: bool = True) -> 
         format='{"time":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}',
     )
 
+    origins = app.config.get("CORS_ORIGINS", "*")
+    cors_origins = [o.strip() for o in origins.split(",")] if origins != "*" else "*"
+
     db.init_app(app)
     migrate.init_app(app, db)
-    cors.init_app(app, resources={r"/api/*": {"origins": "*"}})
-    socketio.init_app(app, cors_allowed_origins="*")
+    cors.init_app(app, resources={r"/api/*": {"origins": cors_origins}})
+    socketio.init_app(app, cors_allowed_origins=cors_origins)
 
     @app.before_request
     def _track_req_start():
@@ -48,8 +53,22 @@ def create_app(config_object: type[Config] | None = None, seed: bool = True) -> 
         if start is not None and request.path != "/metrics":
             elapsed_ms = (time.perf_counter() - start) * 1000.0
             record_http_request(elapsed_ms, response.status_code)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
+    @app.errorhandler(404)
+    def handle_404(_err):
+        return jsonify({"error": "Resource not found"}), 404
+
+    @app.errorhandler(500)
+    def handle_500(err):
+        app.logger.error("Unhandled internal server error: %s", err)
+        return jsonify({"error": "Internal server error"}), 500
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(copilot_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(incidents_bp)
     app.register_blueprint(integrations_bp)
@@ -63,8 +82,9 @@ def create_app(config_object: type[Config] | None = None, seed: bool = True) -> 
         return jsonify(
             {
                 "status": "ok",
-                "service": "sentinel-x-backend",
+                "service": "it-triage-backend",
                 "llm_configured": bool(app.config.get("LLM_API_KEY")),
+                "require_auth": bool(app.config.get("REQUIRE_AUTH")),
             }
         )
 

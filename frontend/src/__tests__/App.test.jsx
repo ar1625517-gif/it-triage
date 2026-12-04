@@ -186,8 +186,44 @@ describe("IT Triage Frontend Dashboard", () => {
         if (u.includes("/api/audit")) {
           return Promise.resolve({ ok: true, json: () => Promise.resolve({ events: [] }) });
         }
+        if (u.includes("/api/telemetry/anomalies")) {
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ anomaly_count: 0, anomalies: [], prometheus_live: false }),
+          });
+        }
+        if (u.includes("/api/memory/analytics")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                mttd_seconds: 0.5,
+                mttr_seconds: 32.0,
+                total_incidents: 3,
+                real_incident_count: 3,
+                simulated_incident_count: 0,
+                successful_remediation_rate_pct: 100,
+                failed_remediation_rate_pct: 0,
+                service_availability_pct: 85.7,
+                most_affected_services: [{ service: "order-service", incident_count: 2 }],
+                data_transparency_note: "Computed from 3 stored incident records",
+              }),
+          });
+        }
+        if (u.includes("/api/copilot/ask")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                answer: "Probable root cause for INC-2026-003 is Order Service Stopped.",
+                mode: "deterministic-grounded",
+                uncertainty: "low",
+                references: ["INC-2026-003"],
+              }),
+          });
+        }
         if (u.includes("/api/simulate/scenarios")) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve({ scenarios: [] }) });
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ scenarios: [], failure_modes: [] }) });
         }
         return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
       })
@@ -211,6 +247,15 @@ describe("IT Triage Frontend Dashboard", () => {
     await waitFor(() => {
       expect(screen.getByText(/Verified Service Registry/i)).toBeInTheDocument();
       expect(screen.getAllByText("DISCONNECTED").length).toBe(2);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /AI Copilot/i }));
+    await waitFor(() => {
+      expect(screen.getByText("AI Incident Copilot")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Why did this incident occur\?/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Probable root cause for INC-2026-003/i)).toBeInTheDocument();
     });
   });
 });

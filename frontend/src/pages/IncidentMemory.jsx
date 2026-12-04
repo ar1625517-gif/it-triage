@@ -13,6 +13,7 @@ import { StatusBadge, formatUtcTime } from "../components/Badges";
 
 export default function IncidentMemory({
   memories,
+  analytics,
   runbooks,
   auditEvents,
   onSearchMemory,
@@ -82,6 +83,59 @@ export default function IncidentMemory({
           )}
         </form>
       </div>
+
+      {/* Operational Reliability Analytics (Real Stored Records) */}
+      {analytics && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+            <div className="enterprise-card p-3.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">MTTD</div>
+              <div className="text-xl font-bold text-[#172554] mt-1 tabular-nums">{analytics.mttd_seconds}s</div>
+              <div className="text-[11px] text-[#64748B]">Mean Time to Detect</div>
+            </div>
+            <div className="enterprise-card p-3.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">MTTR</div>
+              <div className="text-xl font-bold text-[#172554] mt-1 tabular-nums">{analytics.mttr_seconds}s</div>
+              <div className="text-[11px] text-[#64748B]">Mean Time to Resolve</div>
+            </div>
+            <div className="enterprise-card p-3.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">Total Incidents</div>
+              <div className="text-xl font-bold text-[#172554] mt-1 tabular-nums">{analytics.total_incidents}</div>
+              <div className="text-[11px] text-[#64748B]">
+                {analytics.real_incident_count} live · {analytics.simulated_incident_count} sim
+              </div>
+            </div>
+            <div className="enterprise-card p-3.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">Remediation Success</div>
+              <div className="text-xl font-bold text-[#16A34A] mt-1 tabular-nums">
+                {analytics.successful_remediation_rate_pct}%
+              </div>
+              <div className="text-[11px] text-[#64748B]">
+                Failed: {analytics.failed_remediation_rate_pct}%
+              </div>
+            </div>
+            <div className="enterprise-card p-3.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">Service Availability</div>
+              <div className="text-xl font-bold text-[#0D9488] mt-1 tabular-nums">
+                {analytics.service_availability_pct}%
+              </div>
+              <div className="text-[11px] text-[#64748B]">Current fleet health</div>
+            </div>
+            <div className="enterprise-card p-3.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">Top Affected</div>
+              <div className="text-sm font-bold text-[#2563EB] mt-1.5 truncate">
+                {analytics.most_affected_services?.[0]?.service || "—"}
+              </div>
+              <div className="text-[11px] text-[#64748B]">
+                {analytics.most_affected_services?.[0]?.incident_count || 0} incident(s)
+              </div>
+            </div>
+          </div>
+          <div className="text-[11px] text-[#64748B] px-1">
+            {analytics.data_transparency_note}
+          </div>
+        </div>
+      )}
 
       {/* Memories + Runbook Effectiveness Chart */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">

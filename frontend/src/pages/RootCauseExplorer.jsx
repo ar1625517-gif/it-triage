@@ -19,6 +19,7 @@ export default function RootCauseExplorer({
   incidentDetail,
   topology,
   onSelectIncident,
+  onOpenCopilot,
   onInvestigate,
   onProposeContract,
   busyAction,
@@ -184,6 +185,15 @@ export default function RootCauseExplorer({
               <BrainCircuit className="w-4 h-4" />
               Re-Run Investigation
             </button>
+            {onOpenCopilot && (
+              <button
+                type="button"
+                onClick={onOpenCopilot}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#F0FDFA] hover:bg-[#CCFBF1] text-[#0D9488] border border-[#99F6E4] transition-colors"
+              >
+                Ask AI Copilot
+              </button>
+            )}
             {probable.recommended_runbook_id &&
               incidentDetail.status !== "resolved" && (
                 <button
@@ -424,6 +434,62 @@ export default function RootCauseExplorer({
                 ))}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* RCA 2.0 Ranked Candidates, Unknown Evidence & Recommended Steps */}
+      {incidentDetail && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="enterprise-card p-5">
+            <h3 className="text-sm font-semibold text-[#172554] mb-2">
+              Ranked Root-Cause Candidates
+            </h3>
+            <div className="space-y-2 text-xs">
+              {(incidentDetail.root_cause_candidates || []).length === 0 ? (
+                <p className="text-[#64748B]">Run investigation to rank candidates.</p>
+              ) : (
+                (incidentDetail.root_cause_candidates || []).slice(0, 4).map((c, idx) => (
+                  <div key={c.service_slug} className="surface-subtle p-2.5">
+                    <div className="flex items-center justify-between font-semibold text-[#172554]">
+                      <span>
+                        #{idx + 1} {c.service_name}
+                      </span>
+                      <span className="font-mono text-[#2563EB]">score {c.score}</span>
+                    </div>
+                    <div className="text-[11px] text-[#64748B] mt-1">
+                      {(c.evidence_reasons || []).join(" · ") || "No anomalies"}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="enterprise-card p-5">
+            <h3 className="text-sm font-semibold text-[#172554] mb-2">
+              Unknown / Unavailable Evidence
+            </h3>
+            <ul className="space-y-1.5 text-xs text-[#64748B] list-disc list-inside">
+              {(incidentDetail.unknown_evidence || []).length === 0 ? (
+                <li>All expected telemetry signals are available.</li>
+              ) : (
+                (incidentDetail.unknown_evidence || []).map((u, i) => <li key={i}>{u}</li>)
+              )}
+            </ul>
+          </div>
+
+          <div className="enterprise-card p-5">
+            <h3 className="text-sm font-semibold text-[#172554] mb-2">
+              Recommended Investigation Steps
+            </h3>
+            <ol className="space-y-1.5 text-xs text-[#1E293B] list-decimal list-inside">
+              {(incidentDetail.recommended_steps || []).length === 0 ? (
+                <li className="text-[#64748B]">Run AI Investigation to generate next steps.</li>
+              ) : (
+                (incidentDetail.recommended_steps || []).map((s, i) => <li key={i}>{s}</li>)
+              )}
+            </ol>
           </div>
         </div>
       )}

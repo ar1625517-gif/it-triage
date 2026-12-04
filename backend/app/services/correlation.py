@@ -265,6 +265,7 @@ def ingest_alert(payload: dict[str, Any], auto_correlate: bool = True) -> dict[s
         alert_type=alert_type,
         status="firing",
         duplicate_count=1,
+        is_simulated=bool(payload.get("is_simulated", source == "Simulator")),
         raw_payload_json=payload,
         first_seen_at=now,
         last_seen_at=now,
@@ -339,10 +340,20 @@ def correlate_alert_to_incident(alert: Alert) -> Incident:
             affected.add(alert.service.slug)
         matched_incident.affected_services_json = sorted(affected)
 
+        if alert.is_simulated:
+            matched_incident.is_simulated = True
+
+        # Escalate severity if new alert is more severe
         if SEVERITY_RANK.get(alert.severity, 4) < SEVERITY_RANK.get(
             matched_incident.severity, 4
         ):
             matched_incident.severity = alert.severity
+
+        reason_detail = (
+            f"Grouped with {matched_incident.code} via service topology "
+            f"({alert.service.slug if alert.service else 'unknown'}) within {window_sec}s correlation window."
+        )
+        matched_incident.correlation_explanation = reason_detail
 
         if (
             matched_incident.primary_service_id
@@ -376,8 +387,14 @@ def correlate_alert_to_incident(alert: Alert) -> Incident:
         description=alert.description,
         severity=alert.severity,
         status="open",
+        is_simulated=alert.is_simulated,
         primary_service_id=alert.service_id,
         affected_services_json=[service_slug],
+        correlation_explanation=(
+            f"Opened from {alert.source} alert on {service_slug} (fingerprint {alert.fingerprint}); "
+            f"subsequent related alerts within {window_sec}s will group here."
+        ),
+        detected_at=now,
         timeline_json=[
             {
                 "timestamp": now.isoformat() + "Z",

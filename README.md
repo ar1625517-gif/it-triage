@@ -2,43 +2,82 @@
 ### Autonomous IT Incident Triage & Runbook Execution Agent
 > *HYPERION 2026 | Problem Statement 2.1*
 
-IT Triage monitors live services, collects real host & process telemetry via `psutil` and Prometheus exporters, correlates incoming Alertmanager alerts, performs graph- and RAG-assisted root-cause analysis, gates risky actions behind Remediation Contracts, and verifies recovery automatically.
+IT Triage is an enterprise AIOps & self-healing SRE platform demonstrating the complete operational lifecycle:
+
+`DETECT → CORRELATE → INVESTIGATE → PREDICT/ANOMALY → RECOMMEND → APPROVE → REMEDIATE → VERIFY → LEARN`
 
 ---
 
-## Core Architecture
+## Core Capabilities
 
-1. **Real Telemetry & Health Probing:**
-   - **Host Scope (`psutil`):** Live CPU %, memory %, available/total RAM, disk usage/free GB, and network I/O counters.
-   - **Service Scope (7 Monitored Services):** Independent HTTP microservices (`api-gateway:5101`, `payment-api:5102`, `auth-service:5103`, `payment-service:5001`, `order-service:5104`, `redis-cache:5105`) + `postgres-primary` DB connectivity probe (`SELECT 1`), each reporting real `psutil.Process` metrics on `/health` and `/metrics`. Stopping a service immediately marks it `STOPPED` (`N/A` metrics) and triggers an incident; restarting it auto-resolves the outage alert.
-   - **Container Scope (`cAdvisor`):** Live container metrics in Docker mode, or explicit `N/A` locally when Docker/cAdvisor is absent.
-2. **Prometheus & Alertmanager Integration:**
-   - Real scrape jobs for all 7 services + `cadvisor` in `monitoring/prometheus/prometheus.yml`.
-   - 7 alert rules in `monitoring/prometheus/alert_rules.yml` (High CPU, High Memory, High Disk, Service Unavailable, API Latency, High Error Rate, DB Connectivity Failure).
-   - Alertmanager webhook receiver at `POST /api/alerts/webhook` handling both `firing` and `resolved` notifications with fingerprint deduplication and idempotent incident creation.
-   - Live connectivity verification page (`/api/integrations/status`).
-3. **Root Cause Explorer, Runbooks, Remediation Contracts & Memory:**
-   - Multi-stage RCA engine with React Flow dependency graph, separating Confirmed Evidence, Probable Cause (unverified until remediation passes), Possible Contributing Factors, and Alternative Hypotheses.
-   - 8 predefined SRE runbooks (`RB-001`–`RB-008`), risk-scored Remediation Contracts with human approval gates, post-execution verification + rollback/escalation, and RAG Incident Memory learning.
-
----
-
-## Quick Start (Local)
-
-1. **Backend:** `cd backend && .\.venv\Scripts\python.exe wsgi.py` (`http://127.0.0.1:5000`)
-2. **Payment Service Simulator:** `cd simulator && ..\backend\.venv\Scripts\python.exe app.py` (`http://127.0.0.1:5001`)
-3. **Microservice Fleet (5 Services):** `cd services && ..\backend\.venv\Scripts\python.exe fleet_runner.py` (ports `5101`–`5105`)
-4. **Frontend:** `cd frontend && npm run dev` (`http://localhost:5173`)
+1. **Real Telemetry, Probing & Statistical Anomaly Detection (`backend/app/services/`):**
+   - **Host Scope (`psutil`):** Live CPU %, memory %, available/total RAM, disk %/free GB, and network TX/RX counters (`system_metrics.py`).
+   - **Application Scope:** Real Flask HTTP request latency & 5xx error tracking + backend process `psutil.Process` stats.
+   - **Container Scope:** Queries cAdvisor (`CADVISOR_URL`) when running in Docker; reports `N/A` when unavailable locally.
+   - **7 Monitored Services:** Actively probes `api-gateway` (`5101`), `payment-api` (`5102`), `auth-service` (`5103`), `payment-service` (`5001`), `order-service` (`5104`), `redis-cache` (`5105`), and `postgres-primary` (`SELECT 1` DB probe).
+   - **Statistical Anomaly Detection (`anomaly_detector.py`):** Rolling mean, moving standard deviation, z-score (`>= 2.0`), and rate-of-change detection separated explicitly from static threshold breaches (`GET /api/telemetry/anomalies`).
+2. **Prometheus, Alertmanager & Correlation (`correlation.py`, `integrations.py`):**
+   - Prometheus scrape targets for all 7 services + `cadvisor` + `node-exporter`, and 7 alert rules (`monitoring/prometheus/alert_rules.yml`).
+   - Alertmanager v4 webhook (`POST /api/alerts/webhook`) handling `firing` and `resolved` notifications, fingerprint deduplication, alert acknowledgement, and dependency-aware incident grouping.
+   - Live verified integration status (`GET /api/integrations/status`).
+3. **Intelligent Root Cause Analysis 2.0 & AI Incident Copilot (`investigation_engine.py`, `copilot.py`):**
+   - Multi-signal candidate ranking across CPU, memory, latency, error rate, service health, dependency graph, temporal precedence, logs, deployments, and historical memory.
+   - Strictly separates confirmed evidence, probable cause, contributing factors, alternative hypotheses, and unknown/unavailable evidence (returning `inconclusive` when telemetry is insufficient).
+   - Context-aware **AI Incident Copilot** (`POST /api/copilot/ask`) with optional LLM (`LLM_API_KEY`) and deterministic grounded fallback.
+4. **Isolated Failure Impact Simulator (`simulator.py`):**
+   - Read-only dependency propagation preview (`POST /api/simulate/impact-preview`), labeled simulated faults (`is_simulated=True`), and isolated simulation reset (`POST /api/simulate/reset`).
+5. **Runbooks, Governed Remediation & Memory Analytics (`runbook_engine.py`, `rag_memory.py`, `analytics.py`):**
+   - 8 predefined SRE runbooks (`RB-001`–`RB-008`), quantitative risk contracts, RBAC-protected human approval gates (`security.py`), post-execution verification with rollback/escalation, RAG similarity search, and real MTTD/MTTR/availability analytics (`GET /api/memory/analytics`).
 
 ---
 
-## Full Stack with Docker Compose
+## Running Locally
+
+```powershell
+# 1. Start the 5-service microservice fleet (ports 5101-5105)
+cd services
+..\backend\.venv\Scripts\python.exe fleet_runner.py
+
+# 2. Start the payment-service simulator (port 5001)
+cd simulator
+..\backend\.venv\Scripts\python.exe app.py
+
+# 3. Start the Flask + SocketIO backend (port 5000)
+cd backend
+.\.venv\Scripts\python.exe wsgi.py
+
+# 4. Start the React Vite frontend (port 5173)
+cd frontend
+npm run dev
+```
+
+Open **http://localhost:5173/** in your browser.
+
+---
+
+## Running with Docker Compose
 
 ```bash
+cp .env.example .env
 docker compose up --build
 ```
-- **IT Triage Dashboard:** http://localhost:3000
+- **Dashboard UI:** http://localhost:3000
 - **Backend API:** http://localhost:5000
 - **Prometheus:** http://localhost:9090
 - **Alertmanager:** http://localhost:9093
 - **Grafana:** http://localhost:3001 (`admin` / `admin`)
+
+---
+
+## Automated Tests
+
+```powershell
+# Backend (20 Pytest cases)
+cd backend
+.\.venv\Scripts\python.exe -m pytest -v
+
+# Frontend (Vitest + Vite build)
+cd frontend
+npm test
+npm run build
+```

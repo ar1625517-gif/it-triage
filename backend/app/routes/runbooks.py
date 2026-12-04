@@ -11,6 +11,7 @@ from ..services.runbook_engine import (
     reject_contract,
     run_standalone_runbook,
 )
+from ..services.security import require_role, sanitize_text
 
 runbooks_bp = Blueprint("runbooks", __name__, url_prefix="/api")
 
@@ -22,13 +23,14 @@ def list_runbooks():
 
 
 @runbooks_bp.post("/runbooks/<string:runbook_code>/execute")
+@require_role("admin", "sre")
 def execute_runbook_direct(runbook_code: str):
     payload = request.get_json(silent=True) or {}
     try:
         result = run_standalone_runbook(
-            runbook_code=runbook_code,
-            service_slug=payload.get("service_slug"),
-            actor=payload.get("actor", "sre-operator"),
+            runbook_code=sanitize_text(runbook_code, 32),
+            service_slug=sanitize_text(payload.get("service_slug"), 64) or None,
+            actor=sanitize_text(payload.get("actor") or "sre-operator", 64),
         )
         return jsonify(result)
     except ValueError as exc:
@@ -46,13 +48,16 @@ def list_contracts():
 
 
 @runbooks_bp.post("/contracts/<int:contract_id>/approve")
+@require_role("admin", "sre")
 def approve_contract_route(contract_id: int):
     payload = request.get_json(silent=True) or {}
     try:
         result = approve_contract(
             contract_id=contract_id,
-            approver=payload.get("approver", "sre-oncall"),
-            note=payload.get("note", "Approved via SENTINEL-X Governance Console"),
+            approver=sanitize_text(payload.get("approver") or "sre-oncall", 64),
+            note=sanitize_text(
+                payload.get("note") or "Approved via IT Triage Governance Console", 300
+            ),
         )
         return jsonify(result)
     except ValueError as exc:
@@ -60,13 +65,14 @@ def approve_contract_route(contract_id: int):
 
 
 @runbooks_bp.post("/contracts/<int:contract_id>/reject")
+@require_role("admin", "sre")
 def reject_contract_route(contract_id: int):
     payload = request.get_json(silent=True) or {}
     try:
         result = reject_contract(
             contract_id=contract_id,
-            actor=payload.get("actor", "sre-oncall"),
-            reason=payload.get("reason", "Rejected by SRE operator"),
+            actor=sanitize_text(payload.get("actor") or "sre-oncall", 64),
+            reason=sanitize_text(payload.get("reason") or "Rejected by SRE operator", 300),
         )
         return jsonify(result)
     except ValueError as exc:
@@ -74,12 +80,13 @@ def reject_contract_route(contract_id: int):
 
 
 @runbooks_bp.post("/contracts/<int:contract_id>/execute")
+@require_role("admin", "sre")
 def execute_contract_route(contract_id: int):
     payload = request.get_json(silent=True) or {}
     try:
         result = execute_remediation_contract(
             contract_id=contract_id,
-            actor=payload.get("actor", "sre-operator"),
+            actor=sanitize_text(payload.get("actor") or "sre-operator", 64),
             simulate_verification_failure=bool(
                 payload.get("simulate_verification_failure", False)
             ),

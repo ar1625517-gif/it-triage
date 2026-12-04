@@ -4,9 +4,12 @@ const API_BASE = import.meta.env.VITE_API_URL || "";
 const WS_URL = import.meta.env.VITE_WS_URL || undefined;
 
 async function request(path, options = {}) {
+  const token =
+    typeof window !== "undefined" ? window.sessionStorage?.getItem("it_triage_token") : null;
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
     ...options,
@@ -20,6 +23,7 @@ async function request(path, options = {}) {
 
 export const api = {
   getOverview: () => request("/api/dashboard/overview"),
+  getTelemetryAnomalies: () => request("/api/telemetry/anomalies"),
   getServices: () => request("/api/services"),
   probeServices: () => request("/api/services/probe", { method: "POST" }),
   getTopology: (incidentId) =>
@@ -80,15 +84,37 @@ export const api = {
   getMemories: () => request("/api/memory"),
   searchMemories: (q) =>
     request(`/api/memory/search?q=${encodeURIComponent(q)}`),
+  getMemoryAnalytics: () => request("/api/memory/analytics"),
   getAuditEvents: () => request("/api/audit"),
   getScenarios: () => request("/api/simulate/scenarios"),
+  previewFailureImpact: (serviceSlug, failureMode) =>
+    request("/api/simulate/impact-preview", {
+      method: "POST",
+      body: JSON.stringify({ service_slug: serviceSlug, failure_mode: failureMode }),
+    }),
+  triggerCustomSimulation: (serviceSlug, failureMode, autoPipeline = false) =>
+    request("/api/simulate/custom", {
+      method: "POST",
+      body: JSON.stringify({
+        service_slug: serviceSlug,
+        failure_mode: failureMode,
+        auto_pipeline: autoPipeline,
+      }),
+    }),
   triggerScenario: (scenario, autoPipeline = false) =>
     request("/api/simulate/scenario", {
       method: "POST",
       body: JSON.stringify({ scenario, auto_pipeline: autoPipeline }),
     }),
+  resetSimulation: () =>
+    request("/api/simulate/reset", { method: "POST" }),
   recoverAll: () =>
     request("/api/simulate/recover-all", { method: "POST" }),
+  askCopilot: (question, incidentId = null) =>
+    request("/api/copilot/ask", {
+      method: "POST",
+      body: JSON.stringify({ question, incident_id: incidentId }),
+    }),
 };
 
 export function createSocketConnection() {

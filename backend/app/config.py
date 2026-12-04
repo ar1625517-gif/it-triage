@@ -1,8 +1,9 @@
-"""Application configuration for SENTINEL-X."""
+"""Application configuration for IT Triage."""
 
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -17,13 +18,18 @@ load_dotenv(BASE_DIR / ".env")
 class Config:
     """Default configuration loaded from environment variables."""
 
-    SECRET_KEY: str = os.getenv("SECRET_KEY", "sentinel-x-dev-secret-key")
+    SECRET_KEY: str = os.getenv("SECRET_KEY") or secrets.token_hex(32)
     SQLALCHEMY_DATABASE_URI: str = os.getenv(
         "DATABASE_URL",
         f"sqlite:///{(BASE_DIR / 'sentinel_x.db').as_posix()}",
     )
     SQLALCHEMY_TRACK_MODIFICATIONS: bool = False
     SQLALCHEMY_ENGINE_OPTIONS: dict = {"pool_pre_ping": True}
+
+    # Security & RBAC
+    REQUIRE_AUTH: bool = os.getenv("REQUIRE_AUTH", "false").lower() == "true"
+    OPERATOR_PASSCODE: str = os.getenv("OPERATOR_PASSCODE", "").strip()
+    CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "*")
 
     # LLM integration (optional - deterministic fallback engine activates when empty)
     LLM_API_KEY: str = os.getenv("LLM_API_KEY", "").strip()
@@ -64,8 +70,10 @@ class TestConfig(Config):
     """Isolated in-memory configuration for Pytest."""
 
     TESTING: bool = True
+    SECRET_KEY: str = "pytest-ephemeral-secret-key"
     SQLALCHEMY_DATABASE_URI: str = "sqlite:///:memory:"
     ENABLE_BACKGROUND_TICKER: bool = False
     ENABLE_LIVE_PROBES: bool = False
     VERIFICATION_WAIT_SECONDS: float = 0.0
     LLM_API_KEY: str = ""
+    OPERATOR_PASSCODE: str = "pytest-passcode"

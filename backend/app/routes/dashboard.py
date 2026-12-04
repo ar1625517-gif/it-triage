@@ -8,16 +8,17 @@ from datetime import timedelta
 from flask import Blueprint, jsonify, request
 
 from ..models import Alert, AuditEvent, Incident, MetricSample, Service, utcnow
+from ..services.anomaly_detector import detect_metric_anomalies
 from ..services.system_metrics import (
     get_application_metrics,
     get_container_metrics,
     get_host_metrics,
 )
 
-dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
+dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/api")
 
 
-@dashboard_bp.get("/overview")
+@dashboard_bp.get("/dashboard/overview")
 def get_overview():
     services = Service.query.order_by(Service.id.asc()).all()
     incidents = Incident.query.order_by(Incident.created_at.desc()).all()
@@ -147,8 +148,14 @@ def get_overview():
     )
 
 
-@dashboard_bp.get("/events")
+@dashboard_bp.get("/dashboard/events")
 def get_live_events():
     limit = min(100, int(request.args.get("limit", 30)))
     events = AuditEvent.query.order_by(AuditEvent.timestamp.desc()).limit(limit).all()
     return jsonify({"events": [e.to_dict() for e in events]})
+
+
+@dashboard_bp.get("/telemetry/anomalies")
+def get_telemetry_anomalies():
+    """Return statistical anomalies & threshold breaches over service telemetry."""
+    return jsonify(detect_metric_anomalies())

@@ -2,6 +2,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: it-triage-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sentinel}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel}
@@ -19,67 +20,106 @@ services:
   api-gateway:
     build: ./services
     container_name: it-triage-api-gateway
+    restart: unless-stopped
     environment:
       SERVICE_SLUG: api-gateway
       SERVICE_NAME: Edge API Gateway
       PORT: 5101
     ports:
       - "5101:5101"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5101/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   payment-api:
     build: ./services
     container_name: it-triage-payment-api
+    restart: unless-stopped
     environment:
       SERVICE_SLUG: payment-api
       SERVICE_NAME: Payment API
       PORT: 5102
     ports:
       - "5102:5102"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5102/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   auth-service:
     build: ./services
     container_name: it-triage-auth-service
+    restart: unless-stopped
     environment:
       SERVICE_SLUG: auth-service
       SERVICE_NAME: Identity & Auth Service
       PORT: 5103
     ports:
       - "5103:5103"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5103/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   order-service:
     build: ./services
     container_name: it-triage-order-service
+    restart: unless-stopped
     environment:
       SERVICE_SLUG: order-service
       SERVICE_NAME: Order Processing Service
       PORT: 5104
     ports:
       - "5104:5104"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5104/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   redis-cache:
     build: ./services
     container_name: it-triage-redis-cache
+    restart: unless-stopped
     environment:
       SERVICE_SLUG: redis-cache
       SERVICE_NAME: Redis Session Cache
       PORT: 5105
     ports:
       - "5105:5105"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5105/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   simulator:
     build: ./simulator
     container_name: it-triage-payment-service
+    restart: unless-stopped
     ports:
       - "5001:5001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   backend:
     build: ./backend
     container_name: it-triage-backend
+    restart: unless-stopped
     ports:
       - "5000:5000"
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel}@postgres:5432/${POSTGRES_DB:-sentinel_x}
-      SECRET_KEY: ${SECRET_KEY:-it-triage-docker-secret}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      REQUIRE_AUTH: ${REQUIRE_AUTH:-false}
+      OPERATOR_PASSCODE: ${OPERATOR_PASSCODE:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
@@ -92,23 +132,31 @@ services:
       ORDER_SERVICE_URL: http://order-service:5104
       REDIS_CACHE_URL: http://redis-cache:5105
       SIMULATOR_URL: http://simulator:5001
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     depends_on:
       postgres:
         condition: service_healthy
       simulator:
-        condition: service_started
+        condition: service_healthy
 
   frontend:
     build: ./frontend
     container_name: it-triage-frontend
+    restart: unless-stopped
     ports:
       - "3000:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
     container_name: it-triage-cadvisor
+    restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
@@ -117,9 +165,17 @@ services:
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
 
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: it-triage-node-exporter
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+
   prometheus:
     image: prom/prometheus:v2.55.1
     container_name: it-triage-prometheus
+    restart: unless-stopped
     ports:
       - "9090:9090"
     volumes:
@@ -128,10 +184,12 @@ services:
     depends_on:
       - backend
       - simulator
+      - node-exporter
 
   alertmanager:
     image: prom/alertmanager:v0.27.0
     container_name: it-triage-alertmanager
+    restart: unless-stopped
     ports:
       - "9093:9093"
     volumes:
@@ -142,6 +200,7 @@ services:
   grafana:
     image: grafana/grafana:11.3.0
     container_name: it-triage-grafana
+    restart: unless-stopped
     ports:
       - "3001:3000"
     environment:

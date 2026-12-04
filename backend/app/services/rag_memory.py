@@ -142,12 +142,16 @@ def learn_from_remediation(
         incident_code=incident.code,
         title=incident.title,
         service_slug=service_slug,
+        affected_services_json=incident.affected_services_json or [service_slug],
         symptom_signature=symptom_sig,
         root_cause=root_cause,
+        supporting_evidence_json=incident.confirmed_evidence_json or [],
         resolution_runbook_id=runbook.runbook_id,
         outcome=outcome,
         effectiveness_score=effectiveness,
+        recovery_duration_sec=incident.mttr_seconds,
         lessons_learned=lessons_learned,
+        is_simulated=incident.is_simulated,
         embedding_json=compute_text_embedding(memory_text),
     )
     db.session.add(memory)

@@ -40,13 +40,20 @@ import {
 export default function CommandCenter({
   overview,
   scenarios,
+  failureModes,
+  onPreviewImpact,
+  onTriggerCustomSim,
   onTriggerScenario,
+  onResetSimulation,
   onRecoverAll,
   onProbeServices,
   onOpenIncident,
   busyAction,
 }) {
   const [selectedScenario, setSelectedScenario] = useState("memory_leak");
+  const [simService, setSimService] = useState("postgres-primary");
+  const [simMode, setSimMode] = useState("database_unavailability");
+  const [impactPreview, setImpactPreview] = useState(null);
   const [autoPipeline, setAutoPipeline] = useState(true);
 
   if (!overview) {
@@ -76,68 +83,189 @@ export default function CommandCenter({
       ? Math.round((kpis.healthy_services / kpis.total_services) * 100)
       : 0;
 
+  const handlePreviewImpact = async () => {
+    if (!onPreviewImpact) return;
+    const res = await onPreviewImpact(simService, simMode);
+    setImpactPreview(res);
+  };
+
   return (
     <div className="space-y-6">
-      {/* Failure Simulation & Autonomous Pipeline Control Bar */}
-      <div className="enterprise-card p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-l-4 border-l-[#2563EB]">
-        <div className="flex items-center gap-3.5">
-          <div className="p-2.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]">
-            <Zap className="w-5 h-5" />
+      {/* Failure Impact Simulator & Scenario Lab */}
+      <div className="enterprise-card p-4 space-y-4 border-l-4 border-l-[#2563EB]">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="p-2.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]">
+              <Zap className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-[#172554]">
+                Failure Impact Simulator &amp; Autonomous Pipeline Lab
+              </h2>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Preview dependency propagation safely or trigger labeled simulated incidents without affecting real monitoring records
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-sm font-semibold text-[#142B4A]">
-              Autonomous Incident Simulation &amp; Pipeline Lab
-            </h2>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              Inject live faults into monitored microservices and observe correlation, RCA, and remediation
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Failure scenario selector"
+              value={selectedScenario}
+              onChange={(e) => setSelectedScenario(e.target.value)}
+              className="enterprise-input text-xs px-3 py-2"
+            >
+              {(scenarios || []).map((s) => (
+                <option key={s.key} value={s.key}>
+                  [{s.severity}] {s.name}
+                </option>
+              ))}
+            </select>
+
+            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#1E293B] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoPipeline}
+                onChange={(e) => setAutoPipeline(e.target.checked)}
+                className="rounded border-[#CBD5E1] text-[#2563EB]"
+              />
+              Auto-triage &amp; contract
+            </label>
+
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={() => onTriggerScenario(selectedScenario, autoPipeline)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-xs disabled:opacity-50 transition-colors"
+            >
+              <Play className="w-3.5 h-3.5" />
+              Run Scenario
+            </button>
+
+            {onResetSimulation && (
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => {
+                  setImpactPreview(null);
+                  onResetSimulation();
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#FFFBEB] hover:bg-[#FEF3C7] text-[#F59E0B] border border-[#FDE68A] disabled:opacity-50 transition-colors"
+              >
+                Reset Simulation
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={onRecoverAll}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#16A34A] border border-[#BBF7D0] disabled:opacity-50 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Recover System
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            aria-label="Failure scenario selector"
-            value={selectedScenario}
-            onChange={(e) => setSelectedScenario(e.target.value)}
-            className="enterprise-input text-xs px-3 py-2"
-          >
-            {(scenarios || []).map((s) => (
-              <option key={s.key} value={s.key}>
-                [{s.severity}] {s.name}
-              </option>
-            ))}
-          </select>
-
-          <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#172B4D] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={autoPipeline}
-              onChange={(e) => setAutoPipeline(e.target.checked)}
-              className="rounded border-[#CBD5E1] text-[#2563EB]"
-            />
-            Auto-triage &amp; contract
-          </label>
-
-          <button
-            type="button"
-            disabled={busyAction}
-            onClick={() => onTriggerScenario(selectedScenario, autoPipeline)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-xs disabled:opacity-50 transition-colors"
-          >
-            <Play className="w-3.5 h-3.5" />
-            Inject Scenario
-          </button>
-
-          <button
-            type="button"
-            disabled={busyAction}
-            onClick={onRecoverAll}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#16A34A] border border-[#BBF7D0] disabled:opacity-50 transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Reset Healthy
-          </button>
+        {/* Custom Service + Failure Mode Impact Previewer */}
+        <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Service Impact Simulator:
+            </span>
+            <select
+              aria-label="Select service to simulate"
+              value={simService}
+              onChange={(e) => setSimService(e.target.value)}
+              className="enterprise-input text-xs px-2.5 py-1.5"
+            >
+              {(services || []).map((s) => (
+                <option key={s.id} value={s.slug}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Select failure mode to simulate"
+              value={simMode}
+              onChange={(e) => setSimMode(e.target.value)}
+              className="enterprise-input text-xs px-2.5 py-1.5"
+            >
+              {(failureModes || []).map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label} ({m.severity})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={handlePreviewImpact}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8FAFC] text-[#172554] border border-[#CBD5E1]"
+            >
+              Preview Dependency Impact
+            </button>
+            {onTriggerCustomSim && (
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => onTriggerCustomSim(simService, simMode, autoPipeline)}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#172554] hover:bg-[#1E3A5F] text-white disabled:opacity-50"
+              >
+                Simulate Failure
+              </button>
+            )}
+          </div>
         </div>
+
+        {impactPreview && (
+          <div className="surface-subtle p-4 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-[#FFFBEB] text-[#F59E0B] border border-[#FDE68A] font-mono text-[10px] font-bold">
+                  ISOLATED SIMULATION PREVIEW
+                </span>
+                <span className="font-semibold text-[#172554]">
+                  {impactPreview.selected_service?.name} — {impactPreview.failure_label}
+                </span>
+              </div>
+              <span className="font-mono text-[#64748B]">
+                Direct: {impactPreview.directly_affected_services?.length || 0} · Indirect:{" "}
+                {impactPreview.indirectly_affected_services?.length || 0}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <div className="font-semibold text-[#172554] mb-1">Affected Services</div>
+                <div className="text-[#64748B]">
+                  Direct:{" "}
+                  {(impactPreview.directly_affected_services || []).map((s) => s.name).join(", ") || "None"}
+                </div>
+                <div className="text-[#64748B] mt-0.5">
+                  Indirect:{" "}
+                  {(impactPreview.indirectly_affected_services || []).map((s) => s.name).join(", ") || "None"}
+                </div>
+              </div>
+              <div>
+                <div className="font-semibold text-[#172554] mb-1">Expected API Failures</div>
+                <ul className="list-disc list-inside text-[#64748B] space-y-0.5">
+                  {(impactPreview.expected_api_failures || []).slice(0, 3).map((f, i) => (
+                    <li key={i}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <div className="font-semibold text-[#172554] mb-1">Recovery Recommendations</div>
+                <ul className="list-disc list-inside text-[#0D9488] space-y-0.5">
+                  {(impactPreview.recovery_recommendations || []).map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Primary Incident & Service Availability KPIs */}
