@@ -14,6 +14,17 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    port: 5173,
+    host: true,
+    proxy: {
+      "/api": "http://127.0.0.1:5000",
+      "/socket.io": {
+        target: "http://127.0.0.1:5000",
+        ws: true,
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     globals: true,

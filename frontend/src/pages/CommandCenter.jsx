@@ -2,33 +2,17 @@ import React, { useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   Bell,
-  CheckCircle2,
   Clock,
   Cpu,
-  Database,
   Flame,
-  Gauge,
-  HardDrive,
-  HeartPulse,
-  Network,
   Play,
   RefreshCw,
   Server,
   ShieldCheck,
   Zap,
 } from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import {
   KpiCard,
   SeverityBadge,
@@ -69,9 +53,6 @@ export default function CommandCenter({
     host_metrics,
     application_metrics,
     container_metrics,
-    metric_series,
-    severity_distribution,
-    incident_trend,
     services,
     recent_incidents,
     live_events,
@@ -282,8 +263,24 @@ export default function CommandCenter({
         )}
       </div>
 
+      {/* Simple 5-Step Autonomous Workflow Explainer */}
+      <div className="enterprise-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-semibold text-[#142B4A]">Autonomous Triage Flow:</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#475569]">
+          <span className="px-2 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB] font-medium">1. Alert &amp; Correlate</span>
+          <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
+          <span className="px-2 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB] font-medium">2. Root Cause (RCA)</span>
+          <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
+          <span className="px-2 py-0.5 rounded bg-[#FFFBEB] text-[#D97706] font-medium">3. Risk &amp; Approval</span>
+          <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
+          <span className="px-2 py-0.5 rounded bg-[#F0FDF4] text-[#16A34A] font-medium">4. Runbook &amp; Verify</span>
+          <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
+          <span className="px-2 py-0.5 rounded bg-[#F0FDFA] text-[#0D9488] font-medium">5. Role Notify &amp; Memory</span>
+        </div>
+      </div>
+
       {/* Primary Incident & Service Availability KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
         <KpiCard
           title="Total Incidents"
           value={totalIncidents}
@@ -327,226 +324,25 @@ export default function CommandCenter({
           icon={Bell}
           accent="blue"
         />
-        <KpiCard
-          title="System Health"
-          value={`${kpis.system_health_pct}%`}
-          icon={HeartPulse}
-          accent={kpis.system_health_pct >= 85 ? "teal" : "amber"}
-          progressPct={kpis.system_health_pct}
-        />
       </div>
 
-      {/* Host & Application Telemetry Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        <KpiCard
-          title="CPU Utilization"
-          value={fmtMetric(kpis.cpu_pct, "%")}
-          subtext={host_metrics?.source || "psutil-host"}
-          icon={Cpu}
-          accent={(kpis.cpu_pct || 0) > 80 ? "rose" : "blue"}
-          progressPct={kpis.cpu_pct}
-        />
-        <KpiCard
-          title="Memory Utilization"
-          value={fmtMetric(kpis.memory_pct, "%")}
-          subtext={
-            kpis.memory_available_mb !== undefined
-              ? `${Math.round(kpis.memory_available_mb)}MB free`
-              : undefined
-          }
-          icon={Database}
-          accent={(kpis.memory_pct || 0) > 85 ? "amber" : "teal"}
-          progressPct={kpis.memory_pct}
-        />
-        <KpiCard
-          title="Disk Utilization"
-          value={fmtMetric(kpis.disk_pct, "%")}
-          subtext={
-            kpis.disk_available_gb !== undefined ? `${kpis.disk_available_gb}GB free` : undefined
-          }
-          icon={HardDrive}
-          accent={(kpis.disk_pct || 0) > 85 ? "rose" : "navy"}
-          progressPct={kpis.disk_pct}
-        />
-        <KpiCard
-          title="API Response Time"
-          value={fmtMetric(kpis.api_response_time_ms, "ms")}
-          subtext="probed avg"
-          icon={Gauge}
-          accent={(kpis.api_response_time_ms || 0) > 300 ? "amber" : "teal"}
-        />
-        <KpiCard
-          title="Error Rate"
-          value={fmtMetric(kpis.error_rate_pct, "%")}
-          subtext="probed avg"
-          icon={AlertTriangle}
-          accent={(kpis.error_rate_pct || 0) > 2 ? "rose" : "emerald"}
-        />
-        <KpiCard
-          title="Mean Time to Resolve"
-          value={`${kpis.mttr_seconds}s`}
-          subtext="average MTTR"
-          icon={Clock}
-          accent="blue"
-        />
-      </div>
-
-      {/* Explicit Scope Attribution Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-        <div className="enterprise-card p-4 text-xs space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#142B4A] flex items-center gap-1.5">
-              <Cpu className="w-3.5 h-3.5 text-[#2563EB]" /> Host Machine ({host_metrics?.source || "psutil-host"})
-            </span>
-            <span className="font-mono text-[10px] text-[#64748B]">
-              {formatUtcTime(host_metrics?.timestamp)}
-            </span>
-          </div>
-          <div className="font-mono text-[#172B4D] tabular-nums">
-            RAM: {fmtMetric(host_metrics?.memory_available_mb, "MB")} avail /{" "}
-            {fmtMetric(host_metrics?.memory_total_mb, "MB")} · Net TX/RX:{" "}
-            {fmtMetric(host_metrics?.net_bytes_sent_mb, "MB")} /{" "}
-            {fmtMetric(host_metrics?.net_bytes_recv_mb, "MB")}
-          </div>
+      {/* Compact Real System Snapshot (No Heavy Telemetry Charts) */}
+      <div className="enterprise-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 font-semibold text-[#142B4A]">
+          <Cpu className="w-4 h-4 text-[#2563EB]" />
+          Live System Snapshot
         </div>
-
-        <div className="enterprise-card p-4 text-xs space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#142B4A] flex items-center gap-1.5">
-              <Network className="w-3.5 h-3.5 text-[#0D9488]" /> Application Process ({application_metrics?.source})
-            </span>
-            <span className="font-mono text-[10px] text-[#64748B]">
-              PID {application_metrics?.pid || "N/A"}
-            </span>
-          </div>
-          <div className="font-mono text-[#172B4D] tabular-nums">
-            Proc CPU: {fmtMetric(application_metrics?.process_cpu_pct, "%")} · RSS:{" "}
-            {fmtMetric(application_metrics?.process_memory_mb, "MB")} · Requests:{" "}
-            {application_metrics?.total_requests ?? 0}
-          </div>
-        </div>
-
-        <div className="enterprise-card p-4 text-xs space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#142B4A]">
-              Container Scope ({container_metrics?.source || "cadvisor"})
-            </span>
-            <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#F1F5F9] text-[#64748B] border border-[#E2E8F0]">
-              {container_metrics?.available ? "LIVE" : "N/A"}
-            </span>
-          </div>
-          <div className="font-mono text-[#64748B]">
-            {container_metrics?.available
-              ? `${container_metrics.containers.length} container(s) tracked`
-              : container_metrics?.reason || "N/A (Docker/cAdvisor unavailable)"}
-          </div>
-        </div>
-      </div>
-
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div className="enterprise-card p-5 xl:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <h3 className="text-sm font-semibold text-[#142B4A]">
-                Real-Time Infrastructure &amp; Service Telemetry
-              </h3>
-              <p className="text-xs text-[#64748B]">
-                Live samples from probed microservice /health and /metrics endpoints
-              </p>
-            </div>
-            <div className="flex items-center gap-4 text-[11px] font-medium text-[#64748B]">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" /> CPU %
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#0D9488]" /> Memory %
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]" /> Latency (ms)
-              </span>
-            </div>
-          </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={metric_series}>
-                <defs>
-                  <linearGradient id="cpuLightGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="memLightGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0D9488" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#0D9488" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="time" stroke="#64748B" fontSize={11} />
-                <YAxis stroke="#64748B" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#FFFFFF",
-                    borderColor: "#E2E8F0",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                    color: "#172B4D",
-                    boxShadow: "0 4px 14px rgba(20,43,74,0.08)",
-                  }}
-                />
-                <Area type="monotone" dataKey="cpu_pct" name="CPU %" stroke="#2563EB" fill="url(#cpuLightGrad)" strokeWidth={2} />
-                <Area type="monotone" dataKey="memory_pct" name="Memory %" stroke="#0D9488" fill="url(#memLightGrad)" strokeWidth={2} />
-                <Area type="monotone" dataKey="latency_ms" name="Latency (ms)" stroke="#D97706" fillOpacity={0} strokeWidth={1.75} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="enterprise-card p-5 flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-semibold text-[#142B4A]">
-              Severity Distribution &amp; Resolution Trend
-            </h3>
-            <p className="text-xs text-[#64748B]">P1–P4 counts &amp; opened vs resolved cadence</p>
-          </div>
-          <div className="h-28 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={severity_distribution}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="severity" stroke="#64748B" fontSize={11} />
-                <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#FFFFFF",
-                    borderColor: "#E2E8F0",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                    color: "#172B4D",
-                  }}
-                />
-                <Bar dataKey="count" name="Incidents" fill="#142B4A" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="h-28 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={incident_trend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="period" stroke="#64748B" fontSize={10} />
-                <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#FFFFFF",
-                    borderColor: "#E2E8F0",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                    color: "#172B4D",
-                  }}
-                />
-                <Bar dataKey="opened" name="Opened" fill="#2563EB" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="resolved" name="Resolved" fill="#16A34A" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+        <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-[#334155] tabular-nums">
+          <span>Host CPU: <strong>{fmtMetric(kpis.cpu_pct, "%")}</strong></span>
+          <span>Host RAM: <strong>{fmtMetric(kpis.memory_pct, "%")}</strong></span>
+          <span>Disk: <strong>{fmtMetric(kpis.disk_pct, "%")}</strong></span>
+          <span>API Avg: <strong>{fmtMetric(kpis.api_response_time_ms, "ms")}</strong></span>
+          <span>Error Rate: <strong>{fmtMetric(kpis.error_rate_pct, "%")}</strong></span>
+          <span>MTTR: <strong>{kpis.mttr_seconds}s</strong></span>
+          <span className="text-[#64748B]">
+            PID {application_metrics?.pid || "N/A"} · Containers:{" "}
+            {container_metrics?.available ? `${container_metrics.containers.length} live` : "N/A (Local Host)"}
+          </span>
         </div>
       </div>
 

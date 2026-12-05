@@ -1,14 +1,5 @@
 import React, { useState } from "react";
 import { Award, History, Search, Sparkles } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { StatusBadge, formatUtcTime } from "../components/Badges";
 
 export default function IncidentMemory({
@@ -219,29 +210,23 @@ export default function IncidentMemory({
               Runbook Resolution Success Rate
             </h3>
           </div>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={runbookChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="id" stroke="#64748B" fontSize={11} />
-                <YAxis domain={[0, 100]} stroke="#64748B" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#FFFFFF",
-                    borderColor: "#E2E8F0",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                    color: "#172B4D",
-                  }}
-                />
-                <Bar
-                  dataKey="success_rate"
-                  name="Success Rate %"
-                  fill="#0D9488"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="space-y-2.5">
+            {runbookChartData.map((r) => (
+              <div key={r.id} className="space-y-1 text-xs">
+                <div className="flex items-center justify-between font-mono">
+                  <span className="font-semibold text-[#142B4A]">{r.id}</span>
+                  <span className="text-[#0D9488] font-semibold">
+                    {r.success_rate}% ({r.runs} runs)
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#F1F5F9] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#0D9488]"
+                    style={{ width: `${Math.min(100, Math.max(4, r.success_rate))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="pt-3 border-t border-[#E2E8F0]">

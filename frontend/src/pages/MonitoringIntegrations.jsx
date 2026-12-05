@@ -10,15 +10,6 @@ import {
   Webhook,
   XCircle,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { StatusBadge, fmtMetric, formatUtcTime } from "../components/Badges";
 
 export default function MonitoringIntegrations({
@@ -45,13 +36,6 @@ export default function MonitoringIntegrations({
     { key: "database", item: db, icon: Database },
     { key: "websocket", item: ws, icon: Server },
   ];
-
-  const serviceChartData = (services || []).map((s) => ({
-    name: s.slug,
-    cpu_pct: s.cpu_pct ?? 0,
-    memory_pct: s.memory_pct ?? 0,
-    latency_ms: s.response_time_ms ?? 0,
-  }));
 
   return (
     <div className="space-y-5">
@@ -132,94 +116,56 @@ export default function MonitoringIntegrations({
         })}
       </div>
 
-      {/* Resource Comparison Chart + Host/App/Container Scopes */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="enterprise-card p-5 xl:col-span-7">
-          <div className="flex items-center justify-between mb-3">
+      {/* System Scope Cards (Host / Process / Container) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="enterprise-card p-4 space-y-1.5 text-xs">
+          <h3 className="font-semibold text-[#142B4A]">Host Machine Metrics (psutil)</h3>
+          <div className="space-y-1 font-mono text-[#172B4D] tabular-nums">
             <div>
-              <h3 className="text-sm font-semibold text-[#142B4A]">
-                Service CPU, Memory &amp; Probe Latency Comparison
-              </h3>
-              <p className="text-xs text-[#64748B]">
-                Live measurements collected from each registered service endpoint
-              </p>
+              CPU: {fmtMetric(scopes.host_machine?.cpu_pct, "%")} ({scopes.host_machine?.cpu_cores ?? "N/A"} cores)
             </div>
-          </div>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={serviceChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="name" stroke="#64748B" fontSize={10} />
-                <YAxis stroke="#64748B" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#FFFFFF",
-                    borderColor: "#E2E8F0",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                    color: "#172B4D",
-                  }}
-                />
-                <Bar dataKey="cpu_pct" name="CPU %" fill="#2563EB" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="memory_pct" name="Memory %" fill="#0D9488" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="latency_ms" name="Probe ms" fill="#D97706" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <div>
+              Memory: {fmtMetric(scopes.host_machine?.memory_pct, "%")} (
+              {fmtMetric(scopes.host_machine?.memory_available_mb, "MB")} /{" "}
+              {fmtMetric(scopes.host_machine?.memory_total_mb, "MB")})
+            </div>
+            <div>
+              Disk: {fmtMetric(scopes.host_machine?.disk_pct, "%")} (
+              {fmtMetric(scopes.host_machine?.disk_available_gb, "GB")} free)
+            </div>
           </div>
         </div>
 
-        <div className="xl:col-span-5 space-y-3">
-          <div className="enterprise-card p-4 space-y-1.5 text-xs">
-            <h3 className="font-semibold text-[#142B4A]">Host Machine Metrics (psutil)</h3>
-            <div className="space-y-1 font-mono text-[#172B4D] tabular-nums">
-              <div>
-                CPU: {fmtMetric(scopes.host_machine?.cpu_pct, "%")} ({scopes.host_machine?.cpu_cores ?? "N/A"} cores)
-              </div>
-              <div>
-                Memory: {fmtMetric(scopes.host_machine?.memory_pct, "%")} (
-                {fmtMetric(scopes.host_machine?.memory_available_mb, "MB")} /{" "}
-                {fmtMetric(scopes.host_machine?.memory_total_mb, "MB")})
-              </div>
-              <div>
-                Disk: {fmtMetric(scopes.host_machine?.disk_pct, "%")} (
-                {fmtMetric(scopes.host_machine?.disk_available_gb, "GB")} free) · Net:{" "}
-                {fmtMetric(scopes.host_machine?.net_bytes_sent_mb, "MB")} TX /{" "}
-                {fmtMetric(scopes.host_machine?.net_bytes_recv_mb, "MB")} RX
-              </div>
+        <div className="enterprise-card p-4 space-y-1.5 text-xs">
+          <h3 className="font-semibold text-[#142B4A]">Application Process Metrics</h3>
+          <div className="space-y-1 font-mono text-[#172B4D] tabular-nums">
+            <div>
+              Source: {scopes.application_process?.source || "N/A"} · PID:{" "}
+              {scopes.application_process?.pid ?? "N/A"}
+            </div>
+            <div>
+              Process CPU: {fmtMetric(scopes.application_process?.process_cpu_pct, "%")} · RSS:{" "}
+              {fmtMetric(scopes.application_process?.process_memory_mb, "MB")}
+            </div>
+            <div>
+              API Avg Latency: {fmtMetric(scopes.application_process?.avg_response_time_ms, "ms")} · Error Rate:{" "}
+              {fmtMetric(scopes.application_process?.error_rate_pct, "%")}
             </div>
           </div>
+        </div>
 
-          <div className="enterprise-card p-4 space-y-1.5 text-xs">
-            <h3 className="font-semibold text-[#142B4A]">Application Process Metrics</h3>
-            <div className="space-y-1 font-mono text-[#172B4D] tabular-nums">
-              <div>
-                Source: {scopes.application_process?.source || "N/A"} · PID:{" "}
-                {scopes.application_process?.pid ?? "N/A"}
+        <div className="enterprise-card p-4 space-y-1.5 text-xs">
+          <h3 className="font-semibold text-[#142B4A]">Docker / Container Metrics</h3>
+          <div className="font-mono text-[#64748B]">
+            {scopes.docker_containers?.available ? (
+              <div className="text-[#16A34A] font-semibold">
+                {scopes.docker_containers.containers.length} containers active
               </div>
+            ) : (
               <div>
-                Process CPU: {fmtMetric(scopes.application_process?.process_cpu_pct, "%")} · RSS:{" "}
-                {fmtMetric(scopes.application_process?.process_memory_mb, "MB")}
+                Status: N/A — {scopes.docker_containers?.reason || "cAdvisor/Docker socket unavailable"}
               </div>
-              <div>
-                API Avg Latency: {fmtMetric(scopes.application_process?.avg_response_time_ms, "ms")} · Error Rate:{" "}
-                {fmtMetric(scopes.application_process?.error_rate_pct, "%")}
-              </div>
-            </div>
-          </div>
-
-          <div className="enterprise-card p-4 space-y-1 text-xs">
-            <h3 className="font-semibold text-[#142B4A]">Docker / Container Metrics</h3>
-            <div className="font-mono text-[#64748B]">
-              {scopes.docker_containers?.available ? (
-                <div className="text-[#16A34A] font-semibold">
-                  {scopes.docker_containers.containers.length} containers active
-                </div>
-              ) : (
-                <div>
-                  Status: N/A — {scopes.docker_containers?.reason || "cAdvisor/Docker socket unavailable"}
-                </div>
-              )}
-            </div>
+            )}
           </div>
         </div>
       </div>
