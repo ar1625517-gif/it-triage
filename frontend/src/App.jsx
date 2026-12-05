@@ -32,6 +32,7 @@ import RemediationApprovals from "./pages/RemediationApprovals";
 import IncidentMemory from "./pages/IncidentMemory";
 import MonitoringIntegrations from "./pages/MonitoringIntegrations";
 import NotificationCenter from "./pages/NotificationCenter";
+import LoginPage from "./pages/LoginPage";
 
 const NAV_GROUPS = [
   {
@@ -133,6 +134,13 @@ export default function App() {
   const [busyAction, setBusyAction] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() =>
+    Boolean(
+      typeof window !== "undefined" &&
+        (window.sessionStorage?.getItem("it_triage_token") ||
+          window.sessionStorage?.getItem("it_triage_logged_in") === "true")
+    )
+  );
   const [operatorSession, setOperatorSession] = useState({
     username: "sre-operator",
     role: "sre",
@@ -308,18 +316,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+    if (isAuthenticated) {
+      refreshAll();
+    }
+  }, [isAuthenticated, refreshAll]);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     if (selectedIncidentId) {
       refreshSelectedIncident(selectedIncidentId);
     } else {
       api.getTopology().then(setTopology).catch(() => {});
     }
-  }, [selectedIncidentId, refreshSelectedIncident]);
+  }, [isAuthenticated, selectedIncidentId, refreshSelectedIncident]);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     let socket;
     try {
       socket = createSocketConnection();
@@ -387,6 +399,24 @@ export default function App() {
   const healthyServices = overview?.kpis?.healthy_services ?? 0;
   const totalServices = overview?.kpis?.total_services ?? 0;
   const currentNav = ALL_NAV_ITEMS.find((i) => i.id === activePage) || ALL_NAV_ITEMS[0];
+
+  if (!isAuthenticated) {
+    return (
+      <LoginPage
+        onLoginSuccess={(res) => {
+          seenPopupKeysRef.current.clear();
+          initializedUserRef.current = null;
+          setOperatorSession((prev) => ({
+            ...prev,
+            username: res.username,
+            role: res.role,
+            authenticated: true,
+          }));
+          setIsAuthenticated(true);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F5F8FF] text-[#1E293B] flex flex-col lg:flex-row">
@@ -991,9 +1021,11 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     window.sessionStorage?.removeItem("it_triage_token");
+                    window.sessionStorage?.removeItem("it_triage_logged_in");
+                    seenPopupKeysRef.current.clear();
+                    initializedUserRef.current = null;
                     setAuthModalOpen(false);
-                    refreshAll();
-                    showToast("Cleared operator session token", "info");
+                    setIsAuthenticated(false);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2] border border-[#FECACA]"
                 >

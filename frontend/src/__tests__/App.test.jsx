@@ -129,6 +129,7 @@ const mockIntegrations = {
 
 describe("IT Triage Frontend Dashboard", () => {
   beforeEach(() => {
+    window.sessionStorage.setItem("it_triage_logged_in", "true");
     vi.stubGlobal(
       "fetch",
       vi.fn((url) => {
@@ -408,6 +409,65 @@ describe("IT Triage Frontend Dashboard", () => {
     await waitFor(() => {
       expect(screen.getByText(/Customer Issue Updates/i)).toBeInTheDocument();
       expect(screen.getAllByText(/Investigation Started \(INC-2026-003\)/i).length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it("shows role-based LoginPage first when logged out and enters dashboard on sign-in", async () => {
+    window.sessionStorage.clear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url) => {
+        const u = String(url);
+        if (u.includes("/api/auth/login")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                token: "dev-login-token",
+                username: "dev-payments",
+                role: "developer",
+              }),
+          });
+        }
+        if (u.includes("/api/auth/me")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                username: "dev-payments",
+                role: "developer",
+                authenticated: "true",
+                require_auth: false,
+              }),
+          });
+        }
+        if (u.includes("/api/dashboard/overview")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(mockOverview) });
+        }
+        if (u.includes("/api/services")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ services: mockOverview.services }) });
+        }
+        if (u.includes("/api/incidents")) {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ incidents: mockOverview.recent_incidents }) });
+        }
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ alerts: [], runbooks: mockRunbooks, contracts: [], memories: [], events: [], scenarios: [], failure_modes: [], notifications: [], unread_count: 0, accounts: [] }) });
+      })
+    );
+
+    render(<App />);
+    expect(screen.getByText("1. Select Your Role")).toBeInTheDocument();
+    expect(screen.getByText("User / Customer")).toBeInTheDocument();
+    expect(screen.getByText("Software Developer")).toBeInTheDocument();
+    expect(screen.getByText("SRE / DevOps Engineer")).toBeInTheDocument();
+    expect(screen.getByText("Admin / Engineering Lead")).toBeInTheDocument();
+    expect(screen.getByText("Viewer / Stakeholder")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Software Developer"));
+    fireEvent.click(screen.getByRole("button", { name: /Sign In as dev-payments \(DEVELOPER\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Autonomous Triage Flow:")).toBeInTheDocument();
+      expect(window.sessionStorage.getItem("it_triage_token")).toBe("dev-login-token");
     });
   });
 });
